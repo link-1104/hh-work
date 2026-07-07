@@ -1,0 +1,189 @@
+# acceptance.yml — Design Token Hub
+# 验收场景（Gherkin Given/When/Then）
+# change: design-token-hub
+
+meta:
+  generated_at: "2026-07-07T15:30:00+08:00"
+
+scenarios:
+  # === 风格方案浏览 ===
+  - id: ACC-001
+    title: 浏览已发布风格方案列表
+    page: StyleList
+    source: flow_browse_and_select.browse_style_list
+    ctx: 平台已有 3 套 published 状态的风格方案
+    act: 用户访问首页风格列表
+    expect:
+      - 展示 3 张风格预览卡片，每张含名称、版本、预览缩略图、描述摘要
+      - 卡片按发布时间倒序排列
+      - 每张卡片可点击进入风格详情页
+
+  - id: ACC-002
+    title: 空列表首次访问
+    page: StyleList
+    source: BND-001
+    ctx: 平台刚部署，尚无任何已发布风格方案
+    act: 用户访问首页
+    expect:
+      - 显示空态引导页，含「暂无设计风格方案」文案
+      - 提供「创建首个风格」或「导入参考」入口按钮
+
+  # === 风格详情与预览 ===
+  - id: ACC-003
+    title: 查看风格方案完整 Token
+    page: StyleDetail
+    source: flow_browse_and_select.view_style_detail
+    ctx: 用户从列表点击某已发布风格
+    act: 进入风格详情页
+    expect:
+      - 展示颜色色板（按 brand/neutral/functional 等分类，每个色阶显示色块+HEX 值+CSS 变量名）
+      - 展示字体层级（h1~caption 各级别的字号/行高/字重/字体族）
+      - 展示间距尺度（xs~xl 各级别 px/rem 值）
+
+  - id: ACC-004
+    title: 组件实时预览
+    page: StyleDetail
+    source: flow_browse_and_select.preview_components
+    ctx: 用户在风格详情页切换到组件预览 Tab
+    act: 浏览各组件并切换变体和状态
+    expect:
+      - 按钮组件：可切换 primary/secondary/ghost 变体，切换 sm/md/lg 尺寸，切换 default/hover/active/disabled 状态
+      - 输入框组件：可切换 default/focus/error/disabled 状态
+      - 预览渲染效果与当前风格 Token 一致
+
+  - id: ACC-005
+    title: 页面模板预览
+    page: StyleDetail
+    source: flow_browse_and_select.view_page_templates
+    ctx: 用户在风格详情页切换到页面模板 Tab
+    act: 切换不同模板类型
+    expect:
+      - 列表页模板：含搜索栏+表格+分页+操作按钮
+      - 详情页模板：含面包屑+信息展示区+操作区
+      - 表单页模板：含各类表单控件+提交/取消按钮
+      - 仪表盘模板：含统计卡片+图表区+数据表格
+
+  # === 风格对比 ===
+  - id: ACC-006
+    title: 并排对比两套风格
+    page: StyleCompare
+    source: flow_browse_and_select.compare_styles
+    ctx: 用户选择风格 A 和风格 B
+    act: 进入并排对比页面
+    expect:
+      - 左右两栏分别展示两套风格的颜色色板
+      - 差异色块高亮标注
+      - 组件效果在两种风格下并排展示（如按钮 A vs 按钮 B）
+
+  # === Token 导出 ===
+  - id: ACC-007
+    title: 导出 CSS Variables 格式
+    page: StyleDetail
+    source: flow_browse_and_select.export_tokens
+    ctx: 用户在风格详情页点击导出按钮
+    act: 选择「CSS Variables」格式，勾选「全部 Token」，点击下载
+    expect:
+      - 生成 .css 文件，内容含 `:root { }` 块，包含所有颜色/字体/间距的 CSS 变量声明
+      - 文件名格式：`<style_name>-<version>-tokens.css`
+      - 文件编码为 UTF-8
+
+  - id: ACC-008
+    title: 导出设计规范文档
+    page: StyleDetail
+    source: flow_browse_and_select.export_tokens
+    ctx: 用户在风格详情页点击导出按钮
+    act: 选择「设计规范文档」格式，点击下载
+    expect:
+      - 生成含完整规范的可打印文档（PDF 或可打印 HTML）
+      - 文档含：封面（风格名+版本）、颜色规范页、字体规范页、间距规范页、组件规范页
+
+  # === 定义风格方案 ===
+  - id: ACC-009
+    title: 创建新风格方案
+    page: StyleEditor
+    source: flow_define_style.create_new_style
+    ctx: 设计团队用户点击「新建风格」
+    act: 输入风格名称和描述，选择「从零创建」
+    expect:
+      - 创建成功，进入风格编辑页，初始状态为 draft
+      - 颜色/字体/间距/组件各 Tab 均为空状态
+
+  - id: ACC-010
+    title: 从现有风格 Fork
+    page: StyleEditor
+    source: flow_define_style.create_new_style
+    ctx: 设计团队用户点击「新建风格」
+    act: 选择「从现有风格 Fork」，选择已发布的风格 X
+    expect:
+      - 新风格继承风格 X 的全部 Token 和组件规范
+      - 风格名称为「X (副本)」，状态为 draft
+      - 可自由修改所有继承值
+
+  # === 编辑 Token ===
+  - id: ACC-011
+    title: 编辑颜色色板
+    page: StyleEditor
+    source: flow_define_style.define_color_tokens
+    ctx: 用户在风格编辑页进入颜色 Tab
+    act: 修改主品牌色的 500 色阶从 #3B82F6 改为 #059669
+    expect:
+      - 色块实时更新
+      - 右侧组件预览区中所有使用该颜色 Token 的组件同步刷新
+      - 修改标记为「未保存」
+
+  - id: ACC-012
+    title: 颜色格式校验
+    page: StyleEditor
+    source: BND-003
+    ctx: 用户在颜色输入框中输入 "red"
+    act: 失焦或按下回车
+    expect:
+      - 输入框标红
+      - 提示「请输入有效的 HEX 颜色值（如 #3B82F6）」
+      - 预览区不更新该颜色
+
+  # === 审核流程 ===
+  - id: ACC-013
+    title: 提交风格审核
+    page: StyleEditor
+    source: flow_define_style.submit_review
+    ctx: 风格的必填 Token 已全部定义，组件规范已配置
+    act: 用户点击「提交审核」
+    expect:
+      - 风格状态从 draft 变为 review
+      - 跳转到审核工作台，该风格出现在「待审核」列表
+      - 编辑功能变为只读
+
+  - id: ACC-014
+    title: PM 审核通过
+    page: ReviewDashboard
+    source: flow_review_style.approve_or_reject
+    ctx: PM 在审核工作台中查看待审核风格
+    act: 预览确认无误后点击「审核通过」
+    expect:
+      - 风格状态从 review 变为 published
+      - 该风格出现在公开风格列表中
+      - 提交人收到通知
+
+  - id: ACC-015
+    title: PM 审核退回
+    page: ReviewDashboard
+    source: flow_review_style.approve_or_reject
+    ctx: PM 发现品牌色使用不当
+    act: 点击「退回修改」并填写意见
+    expect:
+      - 风格状态从 review 变为 draft
+      - 提交人收到退回通知及审核意见
+      - 风格回到可编辑状态
+
+  # === 风格方案管理 ===
+  - id: ACC-016
+    title: 弃用旧版本
+    page: StyleDetail
+    source: design_style_lifecycle.deprecate
+    ctx: 某风格已有 v2.0 新版发布，v1.0 不再推荐使用
+    act: 管理员点击「标记为弃用」
+    expect:
+      - 风格状态从 published 变为 deprecated
+      - 列表页该风格显示「已弃用」标签，排到末尾
+      - 已引用该风格的产品线仍可查看详情

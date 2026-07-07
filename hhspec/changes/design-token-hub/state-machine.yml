@@ -1,0 +1,70 @@
+# state-machine.yml — Design Token Hub
+# 核心实体生命周期状态机
+# change: design-token-hub
+
+meta:
+  generated_by: l0_semantic_extractor
+  generated_at: "2026-07-07T15:30:00+08:00"
+
+state_machines:
+  - id: design_style_lifecycle
+    entity: design_style
+    initial: draft
+    states:
+      - name: draft
+        description: 草稿状态，设计团队正在定义 Token 值
+        transitions:
+          - to: review
+            trigger: submit_for_review
+            guard: all_required_tokens_defined
+            description: 所有必填 Token 定义完成后提交审核
+      - name: review
+        description: PM/领导审核中，可在线预览组件效果
+        transitions:
+          - to: published
+            trigger: approve
+            guard: review_passed
+            description: 审核通过，风格方案正式发布
+          - to: draft
+            trigger: request_changes
+            description: 审核不通过，退回修改
+          - to: draft
+            trigger: withdraw
+            description: 主动撤回审核
+      - name: published
+        description: 已发布，各产品线可引用和导出
+        transitions:
+          - to: deprecated
+            trigger: deprecate
+            description: 新版本发布后旧版本标记为弃用
+          - to: draft
+            trigger: unpublish
+            guard: no_active_product_dependency
+            description: 无可依赖产品时允许下线回退
+      - name: deprecated
+        description: 已弃用，不推荐新项目使用，已有项目仍可查看
+        transitions:
+          - to: published
+            trigger: restore
+            description: 重新启用弃用风格
+
+  - id: component_spec_lifecycle
+    entity: component_spec
+    initial: defined
+    states:
+      - name: defined
+        description: 组件规范已定义，包含变体/尺寸/状态
+        transitions:
+          - to: preview_ready
+            trigger: add_preview_code
+            guard: preview_snippet_exists
+            description: 添加交互预览代码后可实时预览
+      - name: preview_ready
+        description: 可在平台内实时预览组件交互效果
+        transitions:
+          - to: defined
+            trigger: update_spec
+            description: 修改规范后需重新确认预览
+      - name: deprecated
+        description: 该组件规范不再维护
+        transitions: []

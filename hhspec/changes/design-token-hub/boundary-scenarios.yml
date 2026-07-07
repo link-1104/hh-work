@@ -1,0 +1,81 @@
+# boundary-scenarios.yml — Design Token Hub
+# 边界场景清单（7 类覆盖）
+# change: design-token-hub
+
+meta:
+  generated_at: "2026-07-07T15:30:00+08:00"
+
+boundary_scenarios:
+  # === 空数据 / 首次使用 ===
+  - id: BND-001
+    category: empty_state
+    description: 首次访问平台时无任何已发布风格方案
+    scenario: 用户打开风格方案列表页，尚未有任何 published 状态的风格
+    expected: 显示空态引导页，提示「暂无设计风格方案」，引导创建首个风格或导入参考
+    severity: medium
+
+  - id: BND-002
+    category: empty_state
+    description: 风格方案已创建但未定义任何 Token
+    scenario: 新建风格方案后，颜色/字体/间距 Token 均为空
+    expected: 各 Token 编辑区显示空态占位，引导逐类添加 Token；提交审核按钮置灰并提示「请先完成必填 Token 定义」
+
+  # === 输入边界 ===
+  - id: BND-003
+    category: input_boundary
+    description: 颜色值输入非法格式
+    scenario: 用户在颜色 Token 编辑中输入非 hex 格式的值（如 "red" / "rgb(255,0,0)"）
+    expected: 实时校验失败，输入框标红，提示「请输入有效的 HEX 颜色值（如 #3B82F6）」
+
+  - id: BND-004
+    category: input_boundary
+    description: 风格名称为空或重复
+    scenario: 创建风格方案时名称为空，或与已有方案重名
+    expected: 名称为空时提示「风格名称不能为空」；重名时提示「该名称已被使用，请更换」
+
+  - id: BND-005
+    category: input_boundary
+    description: Token 数量边界
+    scenario: 颜色色板定义为空（0 个色阶）或过多（> 200 个颜色 Token）
+    expected: 0 个时阻断提交；超过 200 个时警告「Token 数量过多可能影响浏览性能，建议控制在 200 以内」
+
+  # === 状态转换边界 ===
+  - id: BND-006
+    category: state_boundary
+    description: 审核中风格被重复提交
+    scenario: 风格 A 已处于 review 状态，设计团队尝试再次提交
+    expected: 提交按钮不显示或置灰，提示「该风格正在审核中，请耐心等待」
+
+  - id: BND-007
+    category: state_boundary
+    description: 已发布风格被删除
+    scenario: 用户尝试删除一个 status=published 且已被产品线引用的风格
+    expected: 删除操作被阻止，提示「该风格已被 X 个产品线引用，请先将其标记为弃用（deprecated）」
+
+  # === 并发/一致性 ===
+  - id: BND-008
+    category: concurrency
+    description: 多人同时编辑同一风格方案
+    scenario: 两人同时打开同一条颜色 Token 编辑
+    expected: 后保存者收到冲突提示「该 Token 已被他人修改，请刷新后重新编辑」（乐观锁）
+
+  # === 数据完整性 ===
+  - id: BND-009
+    category: data_integrity
+    description: 颜色 Token 引用的 style_id 指向不存在的风格
+    scenario: 数据文件被手动编辑导致引用断裂
+    expected: 页面加载时检测到孤立 Token，忽略并记录警告日志；不崩溃
+
+  # === 权限/安全 ===
+  - id: BND-010
+    category: security
+    description: 未授权用户访问审核功能
+    scenario: 开发者身份的用户尝试通过 URL 直接访问审核工作台
+    expected: 审核相关入口仅对 PM/领导角色可见；路由级校验，未授权重定向到首页
+
+  # === 性能边界 ===
+  - id: BND-011
+    category: performance
+    description: 页面模板同时渲染大量组件
+    scenario: 仪表盘模板包含 30+ 组件实例同时渲染
+    expected: 首次渲染 < 2s，组件预览区懒加载非可视区域

@@ -1,0 +1,35 @@
+last_prototype_update: "2026-07-07T16:00:00+08:00"
+tech_stack: pnpm-vue3-headless
+design_style: runda-default
+status: building
+pages:
+  - name: 风格列表
+    file: StyleList
+    component: src/views/StyleList.vue
+    features: [F-001, F-011]
+    code_files: []
+    drift: prototype_ahead
+  - name: 风格详情
+    file: StyleDetail
+    component: src/views/StyleDetail.vue
+    features: [F-002, F-003, F-004, F-008]
+    code_files: []
+    drift: prototype_ahead
+  - name: 风格对比
+    file: StyleCompare
+    component: src/views/StyleCompare.vue
+    features: [F-005]
+    code_files: []
+    drift: prototype_ahead
+  - name: 风格编辑
+    file: StyleEditor
+    component: src/views/StyleEditor.vue
+    features: [F-006, F-010]
+    code_files: []
+    drift: prototype_ahead
+  - name: 审核工作台
+    file: ReviewDashboard
+    component: src/views/ReviewDashboard.vue
+    features: [F-007, F-009]
+    code_files: []
+    drift: prototype_ahead

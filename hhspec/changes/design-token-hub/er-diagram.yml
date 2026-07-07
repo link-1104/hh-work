@@ -1,0 +1,191 @@
+# er-diagram.yml — Design Token Hub
+# 设计规范统一平台的实体关系模型
+# change: design-token-hub
+
+meta:
+  generated_by: l0_semantic_extractor
+  mode: bootstrap
+  generated_at: "2026-07-07T15:30:00+08:00"
+
+entities:
+  - id: design_style
+    name: 设计风格方案
+    description: 一套完整的设计风格定义，包含颜色/字体/间距/组件等所有 Token
+    fields:
+      - name: style_id
+        type: string
+        primary: true
+        description: 风格唯一标识
+      - name: name
+        type: string
+        description: 风格名称（如「润达默认 CDx v2.5」「夜间模式」）
+      - name: version
+        type: string
+        description: 语义化版本号
+      - name: status
+        type: enum
+        values: [draft, review, published, deprecated]
+        description: 风格方案生命周期状态
+      - name: description
+        type: text
+        description: 风格方案的设计理念和适用场景说明
+      - name: preview_image
+        type: string
+        description: 风格预览截图路径
+    relations:
+      - target: color_token
+        type: one_to_many
+        field: style_id
+      - target: typography_token
+        type: one_to_many
+        field: style_id
+      - target: spacing_token
+        type: one_to_many
+        field: style_id
+      - target: component_spec
+        type: one_to_many
+        field: style_id
+
+  - id: color_token
+    name: 颜色 Token
+    description: 设计风格中的颜色定义，包括品牌色、中性色、功能色
+    fields:
+      - name: token_id
+        type: string
+        primary: true
+      - name: style_id
+        type: string
+        foreign_key: design_style.style_id
+      - name: token_name
+        type: string
+        description: Token 名称（如 --color-primary-500）
+      - name: category
+        type: enum
+        values: [brand, neutral, functional, background, border, text]
+      - name: hex_value
+        type: string
+        pattern: "^#[0-9a-fA-F]{6,8}$"
+      - name: css_var_name
+        type: string
+        description: 生成的 CSS 变量名
+    relations:
+      - target: design_style
+        type: many_to_one
+        field: style_id
+
+  - id: typography_token
+    name: 字体 Token
+    description: 字体层级定义（字号、行高、字重、字体族）
+    fields:
+      - name: token_id
+        type: string
+        primary: true
+      - name: style_id
+        type: string
+        foreign_key: design_style.style_id
+      - name: level
+        type: enum
+        values: [h1, h2, h3, h4, body, body_small, caption, overline]
+      - name: font_family
+        type: string
+      - name: font_size
+        type: string
+        description: 字号（如 14px / 1rem）
+      - name: line_height
+        type: string
+      - name: font_weight
+        type: integer
+
+  - id: spacing_token
+    name: 间距 Token
+    description: 间距尺度定义（基于 4px/8px 栅格）
+    fields:
+      - name: token_id
+        type: string
+        primary: true
+      - name: style_id
+        type: string
+        foreign_key: design_style.style_id
+      - name: scale_name
+        type: string
+        description: 间距级别名（如 xs / sm / md / lg / xl）
+      - name: px_value
+        type: integer
+      - name: rem_value
+        type: string
+
+  - id: component_spec
+    name: 组件规范
+    description: UI 组件的设计规范定义，含变体、状态、尺寸
+    fields:
+      - name: component_id
+        type: string
+        primary: true
+      - name: style_id
+        type: string
+        foreign_key: design_style.style_id
+      - name: name
+        type: string
+        description: 组件名（如 Button / Input / Table）
+      - name: category
+        type: enum
+        values: [basic, form, navigation, data_display, feedback, layout]
+      - name: variants
+        type: json
+        description: 变体定义（如 primary/secondary/ghost）
+      - name: sizes
+        type: json
+        description: 尺寸定义（如 sm/md/lg）
+      - name: states
+        type: json
+        description: 交互状态（如 default/hover/active/disabled/loading）
+      - name: usage_guidelines
+        type: text
+        description: 使用指南和注意事项
+    relations:
+      - target: page_template
+        type: many_to_many
+        description: 组件被哪些页面模板使用
+
+  - id: page_template
+    name: 页面布局模板
+    description: 常见页面布局模式（列表页/详情页/表单页/仪表盘）
+    fields:
+      - name: template_id
+        type: string
+        primary: true
+      - name: style_id
+        type: string
+        foreign_key: design_style.style_id
+      - name: name
+        type: string
+        description: 模板名称
+      - name: type
+        type: enum
+        values: [list_page, detail_page, form_page, dashboard, landing]
+      - name: layout_spec
+        type: json
+        description: 布局规格（header/sidebar/content/footer 区域定义）
+      - name: included_components
+        type: array
+        description: 该模板使用的组件列表
+
+  - id: export_config
+    name: 导出配置
+    description: Token 导出格式和内容配置
+    fields:
+      - name: export_id
+        type: string
+        primary: true
+      - name: style_id
+        type: string
+        foreign_key: design_style.style_id
+      - name: format
+        type: enum
+        values: [css_variables, tailwind_config, json, design_spec_pdf, figma_tokens]
+      - name: scope
+        type: enum
+        values: [colors_only, typography_only, spacing_only, all_tokens, full_spec]
+      - name: output_template
+        type: string
+        description: 导出格式模板

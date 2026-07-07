@@ -1,0 +1,113 @@
+# business-flow.yml — Design Token Hub
+# 核心业务流程
+# change: design-token-hub
+
+meta:
+  generated_by: l0_flow_modeler
+  generated_at: "2026-07-07T15:30:00+08:00"
+
+flows:
+  - id: flow_browse_and_select
+    name: 浏览与选择风格方案
+    description: PM/领导浏览所有已发布的风格方案，在线预览组件效果，选择心仪方案
+    steps:
+      - node: browse_style_list
+        type: view
+        description: 风格方案列表页，展示所有已发布风格的预览卡片
+        transitions_to: view_style_detail
+      - node: view_style_detail
+        type: view
+        description: 风格详情页，展示完整 Token（颜色/字体/间距）+ 组件预览
+        transitions_to: [preview_components, compare_styles, export_tokens]
+      - node: preview_components
+        type: interaction
+        description: 组件实时预览区——切换变体/尺寸/状态查看效果
+        transitions_to: [view_page_templates, export_tokens]
+      - node: view_page_templates
+        type: view
+        description: 页面模板预览——列表页/详情页/表单页/仪表盘的完整布局
+        transitions_to: export_tokens
+      - node: compare_styles
+        type: interaction
+        description: 并排对比两套风格方案的差异（颜色/字体/组件）
+        transitions_to: export_tokens
+      - node: export_tokens
+        type: action
+        description: 选择导出格式（CSS变量/设计规范文档）和导出范围，生成下载文件
+
+  - id: flow_define_style
+    name: 定义新风格方案
+    description: 设计团队从零定义或基于现有风格创建新风格方案
+    steps:
+      - node: create_new_style
+        type: action
+        description: 创建新风格方案（空白或从现有方案 fork）
+        transitions_to: define_color_tokens
+      - node: define_color_tokens
+        type: action
+        description: 定义品牌色/中性色/功能色/背景色/边框色色板
+        state_change:
+          entity: design_style
+          from: draft
+          to: draft
+        transitions_to: define_typography
+      - node: define_typography
+        type: action
+        description: 定义字体层级（h1-h4/body/caption 等）
+        transitions_to: define_spacing
+      - node: define_spacing
+        type: action
+        description: 定义间距尺度（基于 4px/8px 栅格）
+        transitions_to: define_components
+      - node: define_components
+        type: action
+        description: 定义各组件的变体/尺寸/状态规范
+        state_change:
+          entity: component_spec
+          from: defined
+          to: preview_ready
+        transitions_to: [preview_style, submit_review]
+      - node: preview_style
+        type: view
+        description: 全局预览当前风格效果
+        transitions_to: submit_review
+      - node: submit_review
+        type: action
+        description: 提交审核
+        state_change:
+          entity: design_style
+          from: draft
+          to: review
+
+  - id: flow_review_style
+    name: 审核风格方案
+    description: PM/领导审核待发布风格方案
+    steps:
+      - node: review_dashboard
+        type: view
+        description: 审核工作台，展示所有待审核的风格方案
+      - node: preview_and_check
+        type: interaction
+        description: 预览风格方案的完整效果（Token + 组件 + 页面模板）
+      - node: approve_or_reject
+        type: decision
+        description: 审核决定
+        branches:
+          - condition: approved
+            state_change:
+              entity: design_style
+              from: review
+              to: published
+            transitions_to: notify_published
+          - condition: rejected
+            state_change:
+              entity: design_style
+              from: review
+              to: draft
+            transitions_to: notify_revision
+      - node: notify_published
+        type: action
+        description: 通知相关方风格已发布，可在产品中引用
+      - node: notify_revision
+        type: action
+        description: 通知设计团队审核意见，退回修改
