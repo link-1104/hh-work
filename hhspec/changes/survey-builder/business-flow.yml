@@ -1,0 +1,196 @@
+flows:
+  - id: F-survey-create
+    name: "AI对话创建问卷"
+    trigger: "creator initiates AI survey creation"
+    actors: [creator]
+    nodes:
+      - {id: n1, type: start, label: "creator enters AI creation"}
+      - {id: n2, type: decision, label: "auth check", source: "pd-explore.local.md > BE-DIM-1"}
+      - {id: n3, type: action, actor: creator, label: "start AI conversation", entity: ai_conversation, source: "er-diagram.yml > ai_conversation"}
+      - {id: n4, type: action, actor: creator, label: "describe survey requirements"}
+      - {id: n5, type: integration, label: "AI clarifies and generates survey", source: "pd-explore.local.md > AI-1"}
+      - {id: n6, type: decision, label: "AI generation successful?"}
+      - {id: n7, type: state_change, entity: ai_conversation, from: active, to: completed, source: "state-machine.yml > ai_conversation.active→completed"}
+      - {id: n8, type: action, actor: creator, label: "save survey as draft", entity: survey, meta: {tx_boundary: true}, source: "er-diagram.yml > survey"}
+      - {id: n9, type: end, label: "survey created as draft"}
+      - {id: n10, type: error, label: "auth failed"}
+      - {id: n11, type: error, label: "AI generation failed"}
+      - {id: n12, type: end, label: "error end"}
+    edges:
+      - {from: n1, to: n2}
+      - {from: n2, to: n3, cond: "authenticated"}
+      - {from: n2, to: n10, cond: "unauthenticated"}
+      - {from: n3, to: n4}
+      - {from: n4, to: n5}
+      - {from: n5, to: n6}
+      - {from: n6, to: n7, cond: "success"}
+      - {from: n6, to: n11, cond: "failure"}
+      - {from: n7, to: n8}
+      - {from: n8, to: n9}
+      - {from: n10, to: n12}
+      - {from: n11, to: n12}
+    cross_domain: false
+    external_systems: ["OpenAI/Claude API"]
+  - id: F-survey-edit
+    name: "问卷编辑"
+    trigger: "creator opens existing survey for editing"
+    actors: [creator]
+    nodes:
+      - {id: n1, type: start, label: "creator opens survey editor"}
+      - {id: n2, type: decision, label: "auth check", source: "pd-explore.local.md > BE-DIM-1"}
+      - {id: n3, type: action, actor: creator, label: "load survey with questions", entity: survey, source: "er-diagram.yml > survey"}
+      - {id: n4, type: action, actor: creator, label: "edit questions", entity: question, source: "er-diagram.yml > question"}
+      - {id: n5, type: action, actor: creator, label: "save survey changes", entity: survey, meta: {tx_boundary: true}}
+      - {id: n6, type: end, label: "edits saved"}
+      - {id: n7, type: error, label: "auth failed"}
+      - {id: n8, type: error, label: "save failed"}
+      - {id: n9, type: end, label: "error end"}
+    edges:
+      - {from: n1, to: n2}
+      - {from: n2, to: n3, cond: "authenticated"}
+      - {from: n2, to: n7, cond: "unauthenticated"}
+      - {from: n3, to: n4}
+      - {from: n4, to: n5}
+      - {from: n5, to: n6, cond: "success"}
+      - {from: n5, to: n8, cond: "failure"}
+      - {from: n7, to: n9}
+      - {from: n8, to: n9}
+    cross_domain: false
+    external_systems: []
+  - id: F-survey-publish
+    name: "问卷发布"
+    trigger: "creator publishes draft survey"
+    actors: [creator]
+    nodes:
+      - {id: n1, type: start, label: "creator clicks publish"}
+      - {id: n2, type: decision, label: "auth check", source: "pd-explore.local.md > BE-DIM-1"}
+      - {id: n3, type: decision, label: "survey has questions?", source: "state-machine.yml > survey.publish guard: has_questions"}
+      - {id: n4, type: state_change, entity: survey, from: draft, to: published, source: "state-machine.yml > survey.draft→published"}
+      - {id: n5, type: action, actor: system, label: "generate share link", entity: survey}
+      - {id: n6, type: end, label: "survey published with share link"}
+      - {id: n7, type: error, label: "auth failed"}
+      - {id: n8, type: error, label: "no questions in survey"}
+      - {id: n9, type: end, label: "error end"}
+    edges:
+      - {from: n1, to: n2}
+      - {from: n2, to: n3, cond: "authenticated"}
+      - {from: n2, to: n7, cond: "unauthenticated"}
+      - {from: n3, to: n4, cond: "yes"}
+      - {from: n3, to: n8, cond: "no"}
+      - {from: n4, to: n5}
+      - {from: n5, to: n6}
+      - {from: n7, to: n9}
+      - {from: n8, to: n9}
+    cross_domain: false
+    external_systems: []
+  - id: F-survey-close
+    name: "问卷关闭"
+    trigger: "creator closes published survey to stop new responses"
+    actors: [creator]
+    nodes:
+      - {id: n1, type: start, label: "creator closes survey"}
+      - {id: n2, type: decision, label: "auth check", source: "pd-explore.local.md > BE-DIM-1"}
+      - {id: n3, type: decision, label: "confirm close survey?"}
+      - {id: n4, type: state_change, entity: survey, from: published, to: closed, source: "state-machine.yml > survey.published→closed"}
+      - {id: n5, type: end, label: "survey closed"}
+      - {id: n6, type: error, label: "auth failed"}
+      - {id: n7, type: end, label: "error end"}
+      - {id: n8, type: end, label: "cancelled"}
+    edges:
+      - {from: n1, to: n2}
+      - {from: n2, to: n3, cond: "authenticated"}
+      - {from: n2, to: n6, cond: "unauthenticated"}
+      - {from: n3, to: n4, cond: "confirmed"}
+      - {from: n3, to: n8, cond: "cancelled"}
+      - {from: n4, to: n5}
+      - {from: n6, to: n7}
+    cross_domain: false
+    external_systems: []
+  - id: F-survey-delete
+    name: "问卷删除"
+    trigger: "creator deletes draft or closed survey"
+    actors: [creator]
+    nodes:
+      - {id: n1, type: start, label: "creator deletes survey"}
+      - {id: n2, type: decision, label: "auth check", source: "pd-explore.local.md > BE-DIM-1"}
+      - {id: n3, type: decision, label: "confirm permanent deletion?"}
+      - {id: n4, type: state_change, entity: survey, from: draft, to: deleted, source: "state-machine.yml > survey.draft→deleted"}
+      - {id: n5, type: state_change, entity: survey, from: closed, to: deleted, source: "state-machine.yml > survey.closed→deleted"}
+      - {id: n6, type: end, label: "survey deleted"}
+      - {id: n7, type: error, label: "auth failed"}
+      - {id: n8, type: end, label: "error end"}
+      - {id: n9, type: end, label: "cancelled"}
+    edges:
+      - {from: n1, to: n2}
+      - {from: n2, to: n3, cond: "authenticated"}
+      - {from: n2, to: n7, cond: "unauthenticated"}
+      - {from: n3, to: n4, cond: "confirmed from draft"}
+      - {from: n3, to: n5, cond: "confirmed from closed"}
+      - {from: n3, to: n9, cond: "cancelled"}
+      - {from: n4, to: n6}
+      - {from: n5, to: n6}
+      - {from: n7, to: n8}
+    cross_domain: false
+    external_systems: []
+  - id: F-answer-submit
+    name: "对话式问卷作答"
+    trigger: "respondent opens survey share link"
+    actors: [respondent]
+    nodes:
+      - {id: n1, type: start, label: "respondent opens link"}
+      - {id: n2, type: action, actor: respondent, label: "begin answer session", entity: answer, source: "er-diagram.yml > answer"}
+      - {id: n3, type: integration, label: "WebSocket AI-driven Q&A session", source: "pd-explore.local.md > TECH-2"}
+      - {id: n4, type: action, actor: respondent, label: "answer each question", entity: question_response, source: "er-diagram.yml > question_response"}
+      - {id: n5, type: decision, label: "all questions answered?"}
+      - {id: n6, type: decision, label: "submit or abandon?"}
+      - {id: n7, type: state_change, entity: answer, from: in_progress, to: completed, source: "state-machine.yml > answer.in_progress→completed"}
+      - {id: n8, type: end, label: "thank-you / result page"}
+      - {id: n9, type: state_change, entity: answer, from: in_progress, to: abandoned, source: "state-machine.yml > answer.in_progress→abandoned"}
+      - {id: n10, type: end, label: "session abandoned"}
+      - {id: n11, type: error, label: "WebSocket connection failed"}
+      - {id: n12, type: end, label: "error end"}
+    edges:
+      - {from: n1, to: n2}
+      - {from: n2, to: n3}
+      - {from: n3, to: n4, cond: "connected"}
+      - {from: n3, to: n11, cond: "failed"}
+      - {from: n4, to: n5}
+      - {from: n5, to: n4, cond: "no"}
+      - {from: n5, to: n6, cond: "yes"}
+      - {from: n6, to: n7, cond: "submit"}
+      - {from: n6, to: n9, cond: "abandon"}
+      - {from: n7, to: n8}
+      - {from: n9, to: n10}
+      - {from: n11, to: n12}
+    cross_domain: false
+    external_systems: ["WebSocket Server"]
+  - id: F-dashboard
+    name: "数据回收看板"
+    trigger: "creator selects survey to view analytics"
+    actors: [creator]
+    nodes:
+      - {id: n1, type: start, label: "creator selects survey"}
+      - {id: n2, type: decision, label: "auth check", source: "pd-explore.local.md > BE-DIM-1"}
+      - {id: n3, type: action, actor: creator, label: "view response overview", entity: answer, source: "er-diagram.yml > answer"}
+      - {id: n4, type: action, actor: creator, label: "view per-question statistics", entity: question_response, source: "er-diagram.yml > question_response"}
+      - {id: n5, type: integration, label: "AI analysis insights", source: "pd-explore.local.md > AI-1"}
+      - {id: n6, type: decision, label: "AI analysis successful?"}
+      - {id: n7, type: action, actor: creator, label: "export data"}
+      - {id: n8, type: end, label: "analysis complete"}
+      - {id: n9, type: error, label: "auth failed"}
+      - {id: n10, type: error, label: "AI analysis failed"}
+      - {id: n11, type: end, label: "error end"}
+    edges:
+      - {from: n1, to: n2}
+      - {from: n2, to: n3, cond: "authenticated"}
+      - {from: n2, to: n9, cond: "unauthenticated"}
+      - {from: n3, to: n4}
+      - {from: n4, to: n5}
+      - {from: n5, to: n6}
+      - {from: n6, to: n7, cond: "success"}
+      - {from: n6, to: n10, cond: "failure"}
+      - {from: n7, to: n8}
+      - {from: n9, to: n11}
+      - {from: n10, to: n11}
+    cross_domain: false
+    external_systems: ["OpenAI/Claude API"]

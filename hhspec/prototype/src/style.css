@@ -3,133 +3,45 @@
 @tailwind utilities;
 
 @layer base {
-  html, body {
-    background-color: #FAFAFA;
-    background-image: radial-gradient(rgba(0,0,0,0.018) 1px, transparent 1px);
-    background-size: 3px 3px;
-    background-attachment: fixed;
-    font-feature-settings: "ss01", "cv11";
+  body {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-  }
-  body {
-    font-family: "PingFang SC", "Noto Sans SC", Inter, system-ui, sans-serif;
-    color: #27272A;
-  }
-  .font-mono, .countup {
-    font-variant-numeric: tabular-nums;
   }
 }
 
 @layer components {
-  .card {
-    border: 1px solid #F4F4F5;
-    border-radius: 6px;
-    background: #fff;
-  }
-  .card:hover {
-    box-shadow: 0 12px 28px rgba(24,80,88,0.08);
-  }
-  .stat-card, .card-wrap {
-    border: 1px solid #F4F4F5;
-  }
   .btn-primary {
-    padding: 6px 14px;
-    font-size: 13px;
-    font-weight: 500;
-    border-radius: 4px;
-    background: #18181B;
-    color: #fff;
-    border: 1px solid #18181B;
-    transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1);
-    cursor: pointer;
-  }
-  .btn-primary:hover {
-    background: #185058;
-    border-color: #185058;
+    @apply bg-ink-900 text-white px-5 py-2.5 rounded-md font-medium text-body-md
+           hover:bg-cdx-700 transition-colors duration-150
+           focus:outline-none focus:ring-2 focus:ring-cdx-700 focus:ring-offset-2
+           disabled:opacity-40 disabled:cursor-not-allowed;
   }
   .btn-secondary {
-    padding: 6px 14px;
-    font-size: 13px;
-    font-weight: 500;
-    border-radius: 4px;
-    background: #fff;
-    color: #3F3F46;
-    border: 1px solid #E4E4E7;
-    transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1);
-    cursor: pointer;
+    @apply bg-white text-ink-700 px-5 py-2.5 rounded-md font-medium text-body-md
+           border border-ink-200 hover:bg-ink-50 hover:border-ink-300
+           transition-colors duration-150
+           focus:outline-none focus:ring-2 focus:ring-ink-300 focus:ring-offset-2;
   }
-  .btn-secondary:hover {
-    border-color: #185058;
-    color: #185058;
+  .btn-ghost {
+    @apply text-ink-600 px-4 py-2 rounded-md font-medium text-body-sm
+           hover:bg-ink-100 transition-colors duration-150;
   }
-  .btn-sm {
-    padding: 4px 10px;
-    font-size: 12px;
-  }
-  .btn-lg {
-    padding: 8px 20px;
-    font-size: 14px;
-  }
-  .data-table thead th {
-    background: #FAFAFA;
-    padding: 10px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #52525B;
-    border-bottom: 1px solid #E4E4E7;
-    text-align: left;
-  }
-  .data-table tbody td {
-    padding: 8px 12px;
-    font-size: 13px;
-    color: #27272A;
-    border-bottom: 1px solid #F4F4F5;
-  }
-  .data-table tbody tr:hover td {
-    background: #F0F7F8;
+  .card {
+    @apply bg-white rounded-lg border border-ink-100 shadow-card p-6;
   }
   .input-field {
-    padding: 6px 12px;
-    font-size: 14px;
-    border: 1px solid #E4E4E7;
-    border-radius: 4px;
-    background: #fff;
-    color: #27272A;
-    transition: border-color 150ms ease;
-    outline: none;
+    @apply w-full px-3.5 py-2.5 rounded-md border border-ink-200 text-body-md text-ink-800
+           placeholder:text-ink-400 bg-white
+           focus:outline-none focus:ring-2 focus:ring-cdx-700 focus:ring-offset-0 focus:border-cdx-700
+           transition-colors duration-150;
   }
-  .input-field:focus {
-    border-color: #185058;
-    box-shadow: 0 0 0 2px rgba(24,80,88,0.15);
-  }
-  .input-field::placeholder {
-    color: #A1A1AA;
-  }
-  .input-error {
-    border-color: #DC2626;
-  }
-  .input-error:focus {
-    box-shadow: 0 0 0 2px rgba(220,38,38,0.15);
-  }
-  .cdx-fade {
-    animation: fadeUp 800ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-  @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(12px); }
-    to   { opacity: 1; transform: translateY(0); }
+  .label-text {
+    @apply text-body-sm font-medium text-ink-700 mb-1.5 block;
   }
   .badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 8px;
-    font-size: 11px;
-    font-weight: 600;
-    border-radius: 4px;
-    font-family: "JetBrains Mono", ui-monospace, monospace;
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-body-sm font-medium;
   }
-  .badge-draft { background: #F4F4F5; color: #52525B; }
-  .badge-review { background: #FEF3C7; color: #92400E; }
-  .badge-published { background: #D9EBED; color: #185058; }
-  .badge-deprecated { background: #F4F4F5; color: #A1A1AA; }
+  .badge-draft { @apply badge bg-ink-100 text-ink-600; }
+  .badge-published { @apply badge bg-cdx-100 text-cdx-700; }
+  .badge-closed { @apply badge bg-warm-50 text-warm-700; }
 }

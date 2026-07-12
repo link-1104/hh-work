@@ -1,0 +1,95 @@
+---
+review_id: challenger-r1
+change_name: survey-builder
+round: 1
+verdict: FAIL
+reviewed_at: "2026-07-10T12:00:00+08:00"
+validation_mode: full
+report_meta:
+  layer: "L0"
+  stage: "challenger"
+  version: "1.0"
+  generated_at: "2026-07-10T12:00:00+08:00"
+  source_ref: ""
+---
+
+dimensions:
+  consistency:
+    status: pass
+    findings:
+      - {level: info, check: CON-01, desc: "全部 7 个 state_change 节点的 from/to 状态在 state-machine.yml 对应机器的 transitions 中均存在。匹配明细: ai_conversation.active→completed, survey.draft→published, survey.published→closed, survey.draft→deleted, survey.closed→deleted, answer.in_progress→completed, answer.in_progress→abandoned", evidence: "business-flow.yml > 全部 state_change 节点; state-machine.yml > transitions"}
+      - {level: info, check: CON-02, desc: "business-flow.yml 中引用的全部 entity (survey, question, answer, question_response, ai_conversation) 在 er-diagram.yml 中均存在", evidence: "business-flow.yml > 全部 action/state_change 节点 entity 字段; er-diagram.yml > entities[].id"}
+      - {level: info, check: CON-03, desc: "boundary-scenarios.yml 不存在, greenfield 项目跳过此检查", evidence: "无"}
+
+  verifiability:
+    status: pass
+    findings:
+      - {level: info, check: VER-01, desc: "全部 7 条 business-flow 均有明确的 start 类型节点和至少一个 end 类型终止节点", evidence: "business-flow.yml > F-survey-create(n1/n9/n12), F-survey-edit(n1/n6/n9), F-survey-publish(n1/n6/n9), F-survey-close(n1/n5/n7/n8), F-survey-delete(n1/n6/n8/n9), F-answer-submit(n1/n8/n10/n12), F-dashboard(n1/n8/n11)"}
+      - {level: info, check: VER-02, desc: "acceptance.yml 不存在, greenfield 项目跳过 VER-02~VER-05", evidence: "无"}
+      - {level: info, check: VER-03, desc: "acceptance.yml 不存在, 跳过", evidence: "无"}
+      - {level: info, check: VER-04, desc: "acceptance.yml 不存在, 跳过", evidence: "无"}
+      - {level: info, check: VER-05, desc: "boundary-scenarios.yml 不存在, 跳过", evidence: "无"}
+
+  completeness_supplement:
+    status: pass
+    findings:
+      - {level: warning, check: COM-01, desc: "er-diagram.yml 定义的 user 实体未被任何 business-flow 节点引用（无 entity: user 的 action 或 state_change 节点）。用户注册、登录等 user 生命周期操作无对应业务流程覆盖。若 user 管理由外部通用认证模块处理且不属于本次 MVP 范围，可忽略；否则需补充 user 相关 flow", evidence: "er-diagram.yml > entities[0] user; business-flow.yml > grep entity: user 无匹配"}
+      - {level: info, check: COM-02, desc: "state-machine.yml 中 survey.publish transition 存在 guard has_questions, 但 acceptance.yml 不存在, greenfield 跳过 guard 失败场景验收检查", evidence: "state-machine.yml > survey machine > transitions[0] guard: has_questions"}
+      - {level: blocking, check: COM-01-YAML-FMT, desc: "er-diagram.yml 中 6 处字段类型使用了 compact-yaml-spec 未定义的 t: unknown。valid t list: [uuid, Long, str, int, float, bool, enum, datetime, date, json, ref]。unknown 不是有效类型值，下游工具（check-completeness.py, L1 architect）无法解析。source 字段标注 [NEED_BACKEND_CHECK] 表明类型待定，需决策为 uuid 或 Long", evidence: "er-diagram.yml > L5(user.id), L14(survey.id), L29(question.id), L43(answer.id), L58(question_response.id), L69(ai_conversation.id)"}
+      - {level: info, check: COM-03, desc: "state file key_decisions 中仅 1 条 BE-DIM 决策: BE-DIM-1（数据模型与持久化）。该 dimension 在 BE-DIM tag→business-flow 映射规则表中无直接对应 tag，按规则整条 SKIP 不强制映射。但实际 business-flow 中已隐含覆盖其决策要点：tx_boundary 标注(n8 F-survey-create, n5 F-survey-edit) 覆盖数据库操作；auth check decision 节点覆盖用户认证；integration 节点覆盖 AI 调用代理", evidence: "pd-explore.local.md > key_decisions > BE-DIM-1; be-dim-tags.md > 映射规则表; business-flow.yml > tx_boundary / decision(auth) / integration 节点"}
+
+  incremental_integrity:
+    status: skipped
+    findings:
+      - {level: info, check: INC-ALL, desc: "Bootstrap 模式: 产出物顶层无 meta.mode: incremental, 不激活增量完整性检查", evidence: "er-diagram.yml / state-machine.yml / business-flow.yml 顶层均无 mode: incremental"}
+
+skipped_checks:
+  - check_id: "CON-03"
+    reason: "GREENFIELD_NO_BOUNDARY_SCENARIOS"
+    description: "boundary-scenarios.yml 不存在, greenfield 项目跳过边界场景与 er-diagram 一致性检查"
+    degradation_rule: "GREENFIELD_NO_BOUNDARY_SCENARIOS"
+  - check_id: "CON-04"
+    reason: "GREENFIELD_NO_ACCEPTANCE"
+    description: "acceptance.yml 不存在, greenfield 项目跳过 acceptance→state-machine source_id 溯源检查"
+    degradation_rule: "GREENFIELD_NO_ACCEPTANCE"
+  - check_id: "CON-05"
+    reason: "GREENFIELD_NO_ACCEPTANCE"
+    description: "acceptance.yml 不存在, greenfield 项目跳过 acceptance→boundary-scenarios source_id 溯源检查"
+    degradation_rule: "GREENFIELD_NO_ACCEPTANCE"
+  - check_id: "VER-02"
+    reason: "GREENFIELD_NO_ACCEPTANCE"
+    description: "acceptance.yml 不存在, 跳过 act.op 非空检查"
+    degradation_rule: "GREENFIELD_NO_ACCEPTANCE"
+  - check_id: "VER-03"
+    reason: "GREENFIELD_NO_ACCEPTANCE"
+    description: "acceptance.yml 不存在, 跳过 expect 断言可观察性检查"
+    degradation_rule: "GREENFIELD_NO_ACCEPTANCE"
+  - check_id: "VER-04"
+    reason: "GREENFIELD_NO_ACCEPTANCE"
+    description: "acceptance.yml 不存在, 跳过模糊断言检查"
+    degradation_rule: "GREENFIELD_NO_ACCEPTANCE"
+  - check_id: "VER-05"
+    reason: "GREENFIELD_NO_BOUNDARY_SCENARIOS"
+    description: "boundary-scenarios.yml 不存在, 跳过 state 类场景断言检查"
+    degradation_rule: "GREENFIELD_NO_BOUNDARY_SCENARIOS"
+  - check_id: "COM-02"
+    reason: "GREENFIELD_NO_ACCEPTANCE"
+    description: "guard 存在但 acceptance.yml 不存在, 跳过 guard 失败场景检查"
+    degradation_rule: "GREENFIELD_NO_ACCEPTANCE"
+  - check_id: "COM-03"
+    reason: "BE_DIM_NO_MAPPING_RULE"
+    description: "BE-DIM-1 在映射规则表中无对应 tag, 不强制映射"
+    degradation_rule: "BE_DIM_NO_MAPPING_RULE"
+  - check_id: "INC-01~07"
+    reason: "BOOTSTRAP_MODE"
+    description: "Bootstrap 模式, 无 baseline, 不激活增量完整性检查"
+    degradation_rule: "BOOTSTRAP_MODE"
+
+reviewed_files:
+  er_diagram: ff7bf965b65bd0833aeb8384954bc2eccb39eeda3c752b37a94af25a02fdbf97
+  state_machine: eccef0dffeb6a66bb928891f99fac9d8ed3801b40d4e33cc93415d40960e4b90
+  business_flow: 438dae059ef6ab6ffcafd3f446e8becbedc44e1ce06a419b0bc3a3ff839ab9b1
+  boundary_scenarios: ""
+  acceptance: ""
+
+summary: "1 blocking（er-diagram.yml 6 处 t: unknown 违反 compact-yaml-spec 类型规范），1 warning（user 实体未被 business-flow 引用），其余维度通过或因 greenfield 跳过。"

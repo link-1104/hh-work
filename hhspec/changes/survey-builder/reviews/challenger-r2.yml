@@ -1,0 +1,62 @@
+---
+review_id: challenger-r2
+change_name: survey-builder
+round: 2
+verdict: PASS
+reviewed_at: "2026-07-10T12:30:00+08:00"
+validation_mode: incremental
+validation_scope: [COM-01]
+report_meta:
+  layer: "L0"
+  stage: "challenger"
+  version: "1.0"
+  generated_at: "2026-07-10T12:30:00+08:00"
+  source_ref: ""
+---
+
+# 上轮 blocking 修复验证
+
+r1_blocking:
+  - check: COM-01-YAML-FMT
+    desc: "er-diagram.yml 中 6 处 PK 字段 t: unknown → t: uuid"
+    verified_at: "2026-07-10T12:30:00+08:00"
+    status: resolved
+    evidence:
+      - "er-diagram.yml L5 user.id: t: uuid ✓"
+      - "er-diagram.yml L14 survey.id: t: uuid ✓"
+      - "er-diagram.yml L29 question.id: t: uuid ✓"
+      - "er-diagram.yml L43 answer.id: t: uuid ✓"
+      - "er-diagram.yml L58 question_response.id: t: uuid ✓"
+      - "er-diagram.yml L69 ai_conversation.id: t: uuid ✓"
+      - "grep t: unknown → 0 matches（全部清除）"
+    detail: "全部 6 个实体 PK 字段类型已从 compact-yaml-spec 未定义的 unknown 更正为有效类型 uuid，下游工具可正常解析。文件内其余字段类型（str/datetime/enum/bool/json/int/ref）均属有效类型，无新增无效类型。"
+
+dimensions:
+  consistency:
+    status: skipped
+    findings:
+      - {level: info, check: CON-ALL, desc: "review_scope=[COM-01] 限制，跳过一致性维度全部检查", evidence: "无"}
+
+  verifiability:
+    status: skipped
+    findings:
+      - {level: info, check: VER-ALL, desc: "review_scope=[COM-01] 限制，跳过可验收性维度全部检查", evidence: "无"}
+
+  completeness_supplement:
+    status: pass
+    findings:
+      - {level: info, check: COM-01-YAML-FMT, desc: "r1 blocking 已修复: 6 处 t: unknown 全部改为 t: uuid，无残留。er-diagram.yml 所有字段类型均属 compact-yaml-spec 有效类型列表", evidence: "er-diagram.yml L5/L14/L29/L43/L58/L69"}
+
+  incremental_integrity:
+    status: skipped
+    findings:
+      - {level: info, check: INC-ALL, desc: "review_scope=[COM-01] 限制，且 Bootstrap 模式本维度不激活，跳过", evidence: "无"}
+
+reviewed_files:
+  er_diagram: f5f546fd7ee38fc9786566d078dfd7e8269e280a98213f8ffe7c2620fb759edb
+  state_machine: eccef0dffeb6a66bb928891f99fac9d8ed3801b40d4e33cc93415d40960e4b90
+  business_flow: 438dae059ef6ab6ffcafd3f446e8becbedc44e1ce06a419b0bc3a3ff839ab9b1
+  boundary_scenarios: ""
+  acceptance: ""
+
+summary: "r1 blocking（COM-01-YAML-FMT: 6 处 t: unknown）已全部修复为 t: uuid，grep 确认无残留，所有字段类型合法。verdict: PASS。"

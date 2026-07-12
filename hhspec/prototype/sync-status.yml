@@ -1,35 +1,41 @@
-last_prototype_update: "2026-07-07T16:00:00+08:00"
+last_prototype_update: "2026-07-10T17:00:00+08:00"
 tech_stack: pnpm-vue3-headless
 design_style: runda-default
 status: building
 pages:
-  - name: 风格列表
-    file: StyleList
-    component: src/views/StyleList.vue
-    features: [F-001, F-011]
+  - name: 登录页
+    file: Login.vue
+    component: src/views/Login.vue
+    features: [F-001]
     code_files: []
     drift: prototype_ahead
-  - name: 风格详情
-    file: StyleDetail
-    component: src/views/StyleDetail.vue
-    features: [F-002, F-003, F-004, F-008]
+  - name: 问卷列表
+    file: SurveyList.vue
+    component: src/views/SurveyList.vue
+    features: [F-002]
     code_files: []
     drift: prototype_ahead
-  - name: 风格对比
-    file: StyleCompare
-    component: src/views/StyleCompare.vue
-    features: [F-005]
+  - name: AI对话创建
+    file: AICreate.vue
+    component: src/views/AICreate.vue
+    features: [F-003]
     code_files: []
     drift: prototype_ahead
-  - name: 风格编辑
-    file: StyleEditor
-    component: src/views/StyleEditor.vue
-    features: [F-006, F-010]
+  - name: 问卷编辑器
+    file: SurveyEditor.vue
+    component: src/views/SurveyEditor.vue
+    features: [F-004, F-005, F-006, F-007, F-008, F-009, F-010]
     code_files: []
     drift: prototype_ahead
-  - name: 审核工作台
-    file: ReviewDashboard
-    component: src/views/ReviewDashboard.vue
-    features: [F-007, F-009]
+  - name: 对话式作答
+    file: AnswerChat.vue
+    component: src/views/AnswerChat.vue
+    features: [F-011, F-012, F-013, F-014]
+    code_files: []
+    drift: prototype_ahead
+  - name: 数据回收看板
+    file: Dashboard.vue
+    component: src/views/Dashboard.vue
+    features: [F-015, F-016, F-017]
     code_files: []
     drift: prototype_ahead

@@ -1,0 +1,184 @@
+# requirements-traceability-matrix.yml — 需求追溯矩阵
+# 变更：survey-builder（AI 原生问卷平台 survey-platform）
+# 生成：l2_design_coordinator（Phase 1.5 初始化 + Phase 5.5 最终版本）
+
+version: "1.0"
+change_name: survey-builder
+generated_at: "2026-07-11"
+
+metadata:
+  total_requirements: 37      # 15 FUNC + 10 EDGE + 7 SEC + 5 PERF（PERF 前后端共担）
+  func_count: 15
+  edge_count: 10
+  sec_count: 7
+  perf_count: 5
+  covered: 37
+  uncovered: 0
+  user_approved_skip: 0
+  coverage_rate: "100%"
+
+# 覆盖状态：covered / uncovered / user_approved_skip
+requirements:
+  # ---------------- FUNC 功能需求 ----------------
+  - id: FUNC-001
+    desc: "通过 AI 对话创建完整问卷"
+    coverage_status: covered
+    design_refs: ["api-detail E04/E05/§WS-A", "data-detail TX-001/RM-060~065", "frontend-detail PAGE-003/STORE-003/A.2"]
+  - id: FUNC-002
+    desc: "AI 生成前反问澄清"
+    coverage_status: covered
+    design_refs: ["api-detail §WS-A clarify", "frontend-detail STORE-003 clarify 渲染"]
+  - id: FUNC-003
+    desc: "AI 生成结果可在编辑器查看微调"
+    coverage_status: covered
+    design_refs: ["api-detail E09 getSurvey", "frontend-detail PAGE-004 loadSurvey"]
+  - id: FUNC-004
+    desc: "增删改题目/调整顺序/必填/跳转逻辑"
+    coverage_status: covered
+    design_refs: ["api-detail E14~E17", "data-detail RM-030~037/CV-002", "frontend-detail STORE-004 addQuestion/updateQuestion/deleteQuestion/reorder"]
+  - id: FUNC-005
+    desc: "草稿发布公开链接（guard: 至少一题）"
+    coverage_status: covered
+    design_refs: ["api-detail E12/TX-003", "data-detail RM-016/RM-019/IDX-006", "frontend-detail STORE-004 publish"]
+  - id: FUNC-006
+    desc: "已发布问卷可关闭"
+    coverage_status: covered
+    design_refs: ["api-detail E13/TX-007", "data-detail RM-018/RM-015", "frontend-detail STORE-004 close"]
+  - id: FUNC-007
+    desc: "草稿/已关闭问卷软删除"
+    coverage_status: covered
+    design_refs: ["api-detail E11/TX-005", "data-detail RM-015", "frontend-detail STORE-002 remove"]
+  - id: FUNC-008
+    desc: "分享链接聊天气泡式逐题作答"
+    coverage_status: covered
+    design_refs: ["api-detail E18/§WS-B question", "frontend-detail PAGE-005/A.3 聊天气泡"]
+  - id: FUNC-009
+    desc: "作答者可跳过/打断 AI（WS 双向）"
+    coverage_status: covered
+    design_refs: ["api-detail §WS-B skip/interrupt", "frontend-detail A.3 skip/interrupt"]
+  - id: FUNC-010
+    desc: "超时/主动放弃标记 abandoned"
+    coverage_status: covered
+    design_refs: ["api-detail §WS-B abandon/RM-043", "frontend-detail STORE-005 abandon"]
+  - id: FUNC-011
+    desc: "完成全部题目提交记录完整作答"
+    coverage_status: covered
+    design_refs: ["api-detail E21/§WS-B submit/TX-004", "frontend-detail STORE-005 submitSurvey"]
+  - id: FUNC-012
+    desc: "匿名 token 标识 / 登录关联 User ID"
+    coverage_status: covered
+    design_refs: ["api-detail E19/MAP-014/BR-4", "frontend-detail STORE-005 respondent_token localStorage"]
+  - id: FUNC-013
+    desc: "看板回收概览（回收数/完成率/平均耗时）"
+    coverage_status: covered
+    design_refs: ["api-detail E23", "data-detail RM-044/MAP-020", "frontend-detail STORE-006 loadOverview"]
+  - id: FUNC-014
+    desc: "逐题统计分析（选项占比/图表）"
+    coverage_status: covered
+    design_refs: ["api-detail E24", "data-detail RM-053/MAP-021", "frontend-detail STORE-006 loadQuestions/ECharts"]
+  - id: FUNC-015
+    desc: "AI 分析洞察（异常/发现/建议）"
+    coverage_status: covered
+    design_refs: ["api-detail E25", "data-detail RM-045/RM-054/MAP-022", "frontend-detail STORE-006 loadInsights"]
+
+  # ---------------- EDGE 边界/异常 ----------------
+  - id: EDGE-001
+    desc: "AI API 超时（不丢失输入，可重试）"
+    coverage_status: covered
+    design_refs: ["api-detail §0.4/§WS-A error", "frontend-detail STORE-003 retry 保留 draftInput"]
+  - id: EDGE-002
+    desc: "WS 连接中断自动重连恢复进度"
+    coverage_status: covered
+    design_refs: ["api-detail §WS-B start/resume/TX-006", "data-detail RM-042/RM-051/IDX-011", "frontend-detail A.3 重连"]
+  - id: EDGE-003
+    desc: "发布后未保存编辑提示保存"
+    coverage_status: covered
+    design_refs: ["api-detail E10/E12 状态守卫/business_422 unsaved_publish", "frontend-detail PAGE-004 dirty 检测/beforeRouteLeave"]
+  - id: EDGE-004
+    desc: "匿名关闭浏览器重开恢复进度"
+    coverage_status: covered
+    design_refs: ["api-detail §WS-B start", "frontend-detail STORE-005 localStorage respondent_token"]
+  - id: EDGE-005
+    desc: "并发作答行锁保护"
+    coverage_status: covered
+    design_refs: ["api-detail §0.5/E21", "data-detail TX-004/TX-007/RM-018"]
+  - id: EDGE-006
+    desc: "AI 生成不当内容过滤+审核标记"
+    coverage_status: covered
+    design_refs: ["api-detail §WS-A flagged/SUG-05", "data-detail CV-003/CV-005", "frontend-detail 审核徽标 (COMP editor)"]
+  - id: EDGE-007
+    desc: "关闭后作答拒绝提交"
+    coverage_status: covered
+    design_refs: ["api-detail E21/§WS-B submit business_422 closed_submit", "data-detail TX-004"]
+  - id: EDGE-008
+    desc: "删除有作答记录问卷（软删除保留数据）"
+    coverage_status: covered
+    design_refs: ["api-detail E11/TX-005", "data-detail §7 RI 不级联"]
+  - id: EDGE-009
+    desc: "AI 生成时取消保留已生成题目"
+    coverage_status: covered
+    design_refs: ["api-detail E06/§WS-A cancel/INV-11", "data-detail RM-064/CV-005"]
+  - id: EDGE-010
+    desc: "无题目发布 guard 拦截"
+    coverage_status: covered
+    design_refs: ["api-detail E12 business_422 empty_publish", "data-detail RM-016/TX-003"]
+
+  # ---------------- SEC 安全 ----------------
+  - id: SEC-001
+    desc: "AI Key 仅后端持有"
+    coverage_status: covered
+    design_refs: ["api-detail SEC 矩阵/E04/E25", "data-flow BE-DIM-1", "frontend-detail 无密钥"]
+  - id: SEC-002
+    desc: "JWT ≤24h / refresh ≤7d / 密码哈希"
+    coverage_status: covered
+    design_refs: ["api-detail E01~E03/§0.1", "data-detail MAP-001/002/003/IDX-002"]
+  - id: SEC-003
+    desc: "作答 token 不关联身份"
+    coverage_status: covered
+    design_refs: ["api-detail E19/§WS-B", "frontend-detail D.3 localStorage 匿名"]
+  - id: SEC-004
+    desc: "分享链接随机不可枚举 token"
+    coverage_status: covered
+    design_refs: ["api-detail E12/E18", "data-detail share_token/IDX-006"]
+  - id: SEC-005
+    desc: "SQL 注入防护（参数化查询）"
+    coverage_status: covered
+    design_refs: ["data-detail §3 约定全查询参数化"]
+  - id: SEC-006
+    desc: "XSS 防护（Vue 转义 + CSP）"
+    coverage_status: covered
+    design_refs: ["api-detail §0.3", "frontend-detail D.1/D.2 禁 v-html"]
+  - id: SEC-007
+    desc: "作答数据仅创建者可见（tenant 过滤）"
+    coverage_status: covered
+    design_refs: ["api-detail §0.2/MAP-008 公开视图过滤", "data-detail RM-012/RM-062", "frontend-detail D.3"]
+
+  # ---------------- PERF 性能（前后端共担）----------------
+  - id: PERF-ai-first-token
+    desc: "AI 对话首字 < 3s"
+    coverage_status: covered
+    design_refs: ["api-detail §WS-A token/PERF 矩阵", "frontend-detail E 流式渲染"]
+  - id: PERF-ws-question-push
+    desc: "WS 题目推送 < 500ms/题"
+    coverage_status: covered
+    design_refs: ["api-detail §WS-B question", "frontend-detail E 即到即渲染"]
+  - id: PERF-dashboard-load
+    desc: "看板 100 条聚合 < 2s"
+    coverage_status: covered
+    design_refs: ["api-detail E23/PERF", "data-detail RM-044/IDX-010"]
+  - id: PERF-first-paint
+    desc: "首屏渲染 < 2s（Lighthouse ≥ 90）"
+    coverage_status: covered
+    design_refs: ["frontend-detail E 路由懒加载/代码分割"]
+  - id: PERF-ai-full-gen
+    desc: "AI 生成完整问卷 < 30s"
+    coverage_status: covered
+    design_refs: ["api-detail §WS-A Service 超时阈值"]
+
+user_approvals: []   # 覆盖率 100%，无需用户批准跳过
+
+# UI 验收（acceptance-baseline UI 章节，前端设计覆盖）
+ui_coverage:
+  chat_bubble_ui: { status: covered, ref: "frontend-detail PAGE-005/A.3 聊天气泡" }
+  notion_airtable_interaction: { status: covered, ref: "frontend-detail 拖拽排序 vuedraggable/内联编辑/实时预览" }
+  mobile_responsive: { status: covered, ref: "frontend-detail 概述 Tailwind 响应式" }

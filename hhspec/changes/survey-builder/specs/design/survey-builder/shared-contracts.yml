@@ -1,0 +1,197 @@
+# shared-contracts.yml — 由 L2 Design Coordinator Phase 3 生成
+# 变更：survey-builder（AI 原生问卷平台 survey-platform）
+# 目的：在 L2 各 Designer 开始工作前预定义共享约定，防止前后端产出冲突
+# 消费方：l2_backend_designer / l2_frontend_designer / L3 Implementer / L3 Reviewer
+# 技术栈：Python FastAPI + SQLAlchemy + PostgreSQL/JSONB（后端）；Vue 3 + Vite + Pinia + Tailwind（前端）
+
+version: "1.0"
+generated_by: l2_design_coordinator
+generated_at: "2026-07-11"
+domain_code: survey
+
+# ==================================================================
+# 1. 命名契约
+# ==================================================================
+naming:
+  entity_style: "PascalCase"          # ORM 模型类：User / Survey / Question / Answer / QuestionResponse / AIConversation
+  api_field_style: "snake_case"        # OpenAPI/JSON 契约字段：creator_id / respondent_token / created_at（与契约现状一致）
+  db_column_style: "snake_case"        # PostgreSQL 列名：creator_id / share_token / password_hash
+  frontend_var_style: "camelCase"      # 前端 JS 内部变量；跨 API 边界时由 axios 层做 snake_case↔camelCase 映射或直接透传 snake_case
+  endpoint_style: "kebab-case + resource nesting"  # /ai/conversations、/surveys/{id}/dashboard/overview
+  error_code_scheme: "HTTP 码复用"      # 决策 11：不引入独立业务错误码空间，沿用 401/403/404/422/429/500
+  pinia_store_naming: "use<Domain>Store"  # useAuthStore / useSurveyStore / useEditorStore / useAnswerStore / useDashboardStore
+  ws_message_type_style: "snake_case"  # WS 消息 type 字段：user_message / survey_generated / question / resume
+
+# 前后端字段传输约定（关键：避免命名冲突）
+field_transport:
+  policy: "API 契约字段一律 snake_case（OpenAPI 现状），前端直接消费 snake_case，不在传输层做自动转换"
+  rationale: "OpenAPI 契约已全量使用 snake_case（creator_id/respondent_token/response_time_ms）；强制前端透传避免映射层引入不一致"
+  frontend_internal: "前端组件内部局部变量可用 camelCase，但 store state 与 API DTO 保持 snake_case 一致"
+
+# ==================================================================
+# 2. 类型映射契约：领域类型 → API Schema → DB 列 → 前端 TS/JS
+# ==================================================================
+type_mapping:
+  - domain_type: "UUID"
+    api_type: "string (format: uuid)"
+    db_type: "UUID (PostgreSQL 原生 uuid, gen_random_uuid())"
+    frontend_type: "string"
+  - domain_type: "DateTime"
+    api_type: "string (format: date-time, ISO 8601 UTC)"
+    db_type: "TIMESTAMPTZ (timezone-aware, 存 UTC)"
+    frontend_type: "string (前端用 dayjs/Date 解析展示)"
+  - domain_type: "String"
+    api_type: "string (含 minLength/maxLength)"
+    db_type: "VARCHAR(N) / TEXT"
+    frontend_type: "string"
+  - domain_type: "Integer"
+    api_type: "integer (format: int32)"
+    db_type: "INTEGER"
+    frontend_type: "number"
+  - domain_type: "Boolean"
+    api_type: "boolean"
+    db_type: "BOOLEAN DEFAULT ..."
+    frontend_type: "boolean"
+  - domain_type: "Float/Rate"
+    api_type: "number (format: float, 0~1)"
+    db_type: "计算列（不落库），聚合查询实时计算"
+    frontend_type: "number（前端格式化为百分比展示）"
+    note: "completion_rate 等比率为聚合查询计算值，非存储字段"
+  - domain_type: "JSONB (object)"
+    api_type: "object (additionalProperties: true)"
+    db_type: "JSONB"
+    frontend_type: "object"
+    note: "survey.settings / question.skip_logic / question.validation_rules"
+  - domain_type: "JSONB (array)"
+    api_type: "array"
+    db_type: "JSONB"
+    frontend_type: "Array"
+    note: "question.options / ai_conversation.messages"
+  - domain_type: "JSONB (polymorphic value)"
+    api_type: "oneOf [string, number, boolean, array, object]"
+    db_type: "JSONB"
+    frontend_type: "string | number | boolean | Array | object"
+    note: "question_response.value — 多选为数组，单选/文本/评分为标量（SUG-01 相关）"
+  - domain_type: "Enum"
+    api_type: "string (enum)"
+    db_type: "VARCHAR + CHECK 约束（或 PG ENUM 类型）"
+    frontend_type: "string (联合类型常量)"
+    note: "SurveyStatus / QuestionType / AnswerStatus / AIConversationStatus"
+
+# ==================================================================
+# 3. 枚举契约（前后端共享，必须逐字一致）
+# ==================================================================
+enums:
+  SurveyStatus: [draft, published, closed, deleted]
+  QuestionType: [single_choice, multiple_choice, text, rating, nps, matrix]
+  AnswerStatus: [in_progress, completed, abandoned, deleted]
+  AIConversationStatus: [active, completed, cancelled, deleted]
+  WSAIClientMessageType: [auth, user_message, confirm, cancel]
+  WSAIServerMessageType: [clarify, token, survey_generated, error]
+  WSAnswerClientMessageType: [start, answer, skip, interrupt, submit, abandon]
+  WSAnswerServerMessageType: [question, resume, completed, error]
+  HttpErrorCodes: [401, 403, 404, 422, 429, 500]
+
+# ==================================================================
+# 4. 错误契约（决策 11，前端统一拦截依据）
+# ==================================================================
+error_contract:
+  standard_shape:      # ErrorResponse — 用于 401/403/404/429/500 及业务 422
+    code: integer
+    message: string
+    detail: "string (可选)"
+  validation_shape:    # ValidationErrorResponse — Pydantic 422
+    code: 422
+    message: string
+    errors: "array<{field: string, message: string}>"
+  business_422_discriminator:  # SUG-01：业务规则型 422 通过 message/detail 区分（MVP 不引入独立错误码空间）
+    empty_publish: "请先添加至少一道题目 (EDGE-010/INV-1)"
+    unsaved_publish: "存在未保存的修改，请先保存 (EDGE-003)"
+    closed_submit: "问卷已关闭，无法提交 (EDGE-007/INV-4)"
+    missing_respondent: "需提供作答者标识 (BR-4/SEC-003)"
+  ws_error_shape:      # WebSocket 通道错误帧
+    type: error
+    code: integer
+    message: string
+  frontend_handling:
+    401: "清除 token → 尝试 refresh → 失败跳登录页"
+    403: "提示无权访问 → 返回列表页"
+    404: "提示资源不存在（作答端：问卷不可用页）"
+    422: "字段级高亮（validation）或 toast 提示（业务规则 message）"
+    429: "指数退避重试提示（AI 服务繁忙）"
+    500: "友好兜底提示 + 重试入口"
+
+# ==================================================================
+# 5. WebSocket 契约（前后端集成关键，两个通道）
+# ==================================================================
+websocket_contract:
+  ai_channel:
+    path: "/ws/ai/conversations/{id}"
+    subprotocol: json
+    auth: "握手 Authorization: Bearer <jwt> 或首帧 {type:auth, token}"
+    client_messages: WSAIClientMessage   # auth/user_message/confirm/cancel
+    server_messages: WSAIServerMessage   # clarify/token/survey_generated/error
+    perf: "首字 < 3s（PERF），完整生成 < 30s"
+    reconnect: "无自动恢复语义（会话保持 active，前端保留输入 EDGE-001）"
+  answer_channel:
+    path: "/ws/answer/{shareToken}"
+    subprotocol: json
+    auth: "匿名握手；首帧 {type:start, respondent_token} 携带；登录可附 token(JWT)"
+    reconnect_key: respondent_token
+    client_messages: WSAnswerClientMessage  # start/answer/skip/interrupt/submit/abandon
+    server_messages: WSAnswerServerMessage  # question/resume/completed/error
+    perf: "逐题推送 < 500ms/题（PERF）"
+    reconnect: "断线自动重连 → {type:start} → 服务端 {type:resume, answered[]} 恢复进度（EDGE-002/004/INV-8）"
+
+# ==================================================================
+# 6. 单一提交入口契约（SUG-02：REST 与 WS 作答复用同一 Service）
+# ==================================================================
+single_submit_entry:
+  principle: "REST POST /answers/{id}/submit 与 WS {type:submit} 必须复用同一 AnswerService.submit() 逻辑"
+  guard: "提交事务内 SELECT survey ... FOR UPDATE 行锁 + status=published 守卫（DC-4/EDGE-005/EDGE-007）"
+  record_response_entry: "REST PATCH /answers/{id} 与 WS {type:answer} 复用同一 AnswerService.record_response() UPSERT 逻辑"
+  rationale: "SUG-02 — 防止 REST/WS 双通道产生并发一致性与状态守卫逻辑分叉"
+
+# ==================================================================
+# 7. 安全响应头契约（SUG-04：CSP/安全头中间件）
+# ==================================================================
+security_headers:
+  owner: "后端 FastAPI 中间件统一注入（api-detail 说明），前端 index.html meta 兜底"
+  headers:
+    Content-Security-Policy: "default-src 'self'; connect-src 'self' wss:; script-src 'self'（SEC-006 XSS 防护）"
+    X-Content-Type-Options: "nosniff"
+    X-Frame-Options: "DENY"
+    Strict-Transport-Security: "max-age=63072000（生产 HTTPS）"
+    Referrer-Policy: "strict-origin-when-cross-origin"
+  frontend_xss: "Vue 3 默认 HTML 转义；禁止 v-html 渲染用户/AI 生成内容（除非经 sanitize）"
+  rationale: "SUG-04 / SEC-006"
+
+# ==================================================================
+# 8. flagged 审核标记契约（SUG-05：EDGE-006 敏感内容标记）
+# ==================================================================
+flagged_convention:
+  location_ai_messages: "ai_conversation.messages[].flagged: boolean（AIMessage 扩展，敏感词命中标记）"
+  location_question: "question.validation_rules._moderation: {flagged: boolean, reason: string}（题目结构内约定字段，不新增列）"
+  behavior: "命中敏感词标记 flagged=true，不阻断流程；前端展示审核标记徽标，允许创建者人工修订（EDGE-006）"
+  severe: "严重违规内容 Service 层拦截，WS 推送 {type:error} 提示重新生成"
+  rationale: "SUG-05 — flagged 存于 JSONB 约定字段，不新增数据库列/实体"
+
+# ==================================================================
+# 9. 交叉引用契约
+# ==================================================================
+cross_reference:
+  api_to_data: "api-detail 中每个端点的入参/出参字段必须与 data-detail 的 Entity/DTO 字段通过 type_mapping 对应；字段名保持 snake_case 一致"
+  api_to_error: "api-detail 错误码映射的 code 必须属于 enums.HttpErrorCodes；业务 422 引用 error_contract.business_422_discriminator"
+  frontend_to_api: "frontend-detail 的 API 调用路径/方法/请求体必须与 api-contracts OpenAPI operationId 一一对应（25 端点全覆盖）"
+  frontend_to_ws: "frontend-detail 的 WebSocket 客户端消息/事件必须与 websocket_contract 的 client/server messages 一致"
+  frontend_to_error: "frontend-detail 的错误展示逻辑必须覆盖 error_contract.frontend_handling 的 6 类 HTTP 码"
+  submit_consistency: "frontend-detail 作答提交（REST 或 WS）与 backend single_submit_entry 一致，不绕过行锁守卫"
+
+# ==================================================================
+# 10. tenant 隔离契约（SEC-007，跨端点共享）
+# ==================================================================
+tenant_isolation:
+  rule: "所有创建者侧问卷/题目/看板端点 Service 层强制 creator_id == jwt.user_id 过滤"
+  not_found_vs_forbidden: "资源不存在→404；存在但非本人→403（SEC-007）"
+  applies_to: [listSurveys, getSurvey, updateSurvey, deleteSurvey, publishSurvey, closeSurvey, addQuestion, reorderQuestions, updateQuestion, deleteQuestion, getDashboardOverview, getDashboardQuestions, getDashboardInsights, cancelAIConversation]
+  public_endpoints: [registerUser, loginUser, refreshToken, getSurveyByShareToken, createAnswer, submitQuestionResponse, submitAnswer, connectAnswerWs]

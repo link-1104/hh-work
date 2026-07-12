@@ -1,0 +1,147 @@
+# L2 Challenger 五维对抗审查报告 — survey-builder
+# reviewer: pd:l2_challenger
+# date: 2026-07-12
+# round: 1
+# 激活裁剪：api_designer / data_designer / frontend_designer 激活；test_designer / error_designer / compliance_designer 未激活（对应检查项 SKIP）
+
+verdict: PASS
+round: 1
+
+review_inputs:
+  design_dir: "hhspec/changes/survey-builder/specs/design/survey-builder/"
+  l0_baseline: "hhspec/changes/survey-builder/acceptance-baseline.md (15 FUNC + 10 EDGE + 7 SEC + 5 PERF = 37)"
+  l1_contract: "hhspec/changes/survey-builder/specs/architecture/api-contracts/survey-builder-api.openapi.yml (25 端点)"
+  activation: "backend(api+data)+frontend 激活；test/error/compliance 未激活"
+
+dimensions:
+  completeness:
+    status: PASS
+    checked:
+      api_endpoints: "25/25 端点均有 API 详设四部分（V-NNN 验证 / STEP 业务逻辑 / 出参构造 MAP / 错误码映射表）。E01~E25 与 OpenAPI operationId 一一对应，含 2 WebSocket 通道 §WS-A/§WS-B（握手/消息/状态/重连/Redis key 完整）。"
+      data_entities: "6/6 实体（user/survey/question/answer/question_response/ai_conversation）均有列定义+Repository（RM-001~065）+DTO 映射（MAP-001~022）+索引（IDX-001~017）+事务边界（TX-001~007）+JSONB 校验（CV-001~006）。"
+      frontend_pages: "6/6 页面（PAGE-001~006）均有组件树（33 COMP）+Pinia store（6）+API 映射（46 条 mock→API，覆盖 25 REST + 2 WS）+三态+路由+守卫。"
+      edge_sec_perf: "10 EDGE + 7 SEC + 5 PERF 在 api-detail §3 覆盖矩阵逐条落点。"
+    issues: []
+  consistency:
+    status: PASS
+    checked:
+      api_vs_l1_contract: "api-detail V-NNN 验证约束与 OpenAPI Schema 逐字段一致（email maxLength 254 / password 8-128 / title 1-200 / question title 1-500 / prompt 1-4000 / share_token 16-64 / page_size max 100）。错误码全部 ∈ HttpErrorCodes(401/403/404/422/429/500)。"
+      data_vs_l1: "data-detail 列类型遵循 shared-contracts type_mapping；字段名 snake_case 与 OpenAPI/er-diagram 一致；未发明新字段（share_token 为 OpenAPI SurveyPublishResponse 已要求的持久化补充，INFO-02 已记录）。"
+      api_vs_data: "api-detail STEP 引用的 RM-001~065 全部在 data-detail §3 定义，无悬空引用（71 处 RM 引用核对通过）；每个端点 DTO 有 MAP 映射。"
+      frontend_vs_contract: "frontend-detail §9.2 端点覆盖矩阵：25 REST operationId 100% 映射 + 2 WS 通道；WS 消息类型（AI 4+4 / 作答 6+4）与 shared-contracts.websocket_contract 逐字一致；错误处理覆盖 6 类 HTTP 码 + business_422 四分支。"
+      business_422: "empty_publish/unsaved_publish/closed_submit/missing_respondent 四判别子在 api-detail、shared-contracts、frontend-detail 三方一致。"
+      single_submit_entry: "SUG-02：REST PATCH/POST 与 WS answer/submit 复用 AnswerService.record_response()/submit()，行锁 RM-018+IDX-013 UPSERT 幂等三方一致。"
+    issues: []
+  implementability:
+    status: PASS
+    checked:
+      api: "每端点 STEP 有明确输入/操作/正常路径/异常路径；验证精确到字段级；出参构造映射到 MAP-NNN；错误码触发条件明确。伪代码级，无框架语法。"
+      data: "RM 方法有伪代码签名+职责+SQL 操作意图；MAP 有字段级映射与转换；TX 有参与写操作+锁策略+隔离级别+回滚条件；CV 有 JSONB 结构约定+校验规则。未写可运行 SQL/ORM。"
+      frontend: "COMP 有 Props/Events/适配点；STORE 有 State/Getters/Actions 伪代码；FLOW/ASYNC/FORM 均可直接编码。"
+      no_fk: "data-detail §7 明确不使用 FOREIGN KEY，引用完整性应用层维护（RI 段逐条列出），符合软删除语义 INV-3。"
+    issues: []
+  test_coverage:
+    status: PASS
+    note: "test_designer 未激活，不产出测试骨架；本维度仅评估验收标准是否可测（弱化审查）。"
+    checked:
+      testability: "37 项验收标准均有明确落点与可观测判定点（HTTP 码/状态流转/字段值/WS 消息帧），L4 validator/ui_verifier/security_tester 可据此设计验证用例。EDGE-005 行锁并发、SEC-004 token 不可枚举、SEC-006 XSS 等均有可验证的实现约束。"
+    issues: []
+  requirement_coverage:
+    status: PASS
+    coverage: "37/37 (100%)"
+    checked:
+      matrix: "requirements-traceability-matrix.yml 声明 37/37 covered / 0 uncovered / 0 skip，逐条核对 design_refs 指向真实存在的 api-detail/data-detail/frontend-detail 章节，抽查 FUNC-001/005/011/013、EDGE-005/007/010、SEC-004/006/007、全部 5 PERF 均落点属实。"
+      func: "15/15（FUNC-001~015 → E01~E25 + WS 通道 + 前端 STORE/PAGE）"
+      edge: "10/10（EDGE-001~010 → §0.4/§0.5/§WS/E11/E12/E21/business_422/TX/RM）"
+      sec: "7/7（SEC-001~007 → §0.1/§0.2/§0.3/E12/E18/E19/MAP-008/data §3 参数化）"
+      perf: "5/5（前后端共担，api-detail §3 PERF 矩阵 + frontend-detail §E）"
+    issues: []
+
+# ==================================================================
+# MUST_FIX：仅列真正阻断 L3 实现的缺陷。本轮 = 0。
+# ==================================================================
+must_fix: []
+
+# ==================================================================
+# SUGGESTIONS：不阻断 L3，但需 L3 实现时按指示处理
+# ==================================================================
+suggestions:
+  - id: SUG-L2C-01
+    origin: "前端 designer 已标注（已知观察项）"
+    title: "SEC-006 原型 AICreate v-html 渲染 AI 内容 XSS 风险"
+    evidence:
+      prototype: "hhspec/prototype/src/views/AICreate.vue:85 `v-html=\"msg.content.replace(/\\*\\*(.*?)\\*\\*/g,'<strong>$1</strong>')\"`（已实测确认存在）"
+      design: "frontend-detail COMP-303 适配点 + §5.3 已标为 BLOCKING 安全改造项；shared-contracts security_headers.frontend_xss 明确禁止 v-html 渲染 AI/用户内容"
+    verdict: "非 L2 MUST_FIX。判定理由：这是原型代码的既有缺陷，frontend-detail 已正确识别并在设计层给出改造方案（sanitize 白名单仅 <strong> 或结构化 markdown 组件），属 L3 编码实现范畴，不阻断 L2 设计交付。"
+    l3_directive: "L3 前端 Implementer 必须在实现 COMP-303 ChatBubble 时移除裸 v-html，改用白名单 sanitize（如 DOMPurify 仅允许 <strong>）或结构化 markdown 渲染组件；L3 security_reviewer + L4 security_tester 须将此列为 XSS 必验点。CSP（api-detail §0.3 后端中间件 + frontend §8.5 meta 兜底）作为纵深防御第二层。"
+    assigned_to: "L3-Implementer-Frontend / L3-security_reviewer"
+
+  - id: SUG-L2C-02
+    origin: "前端 designer 已标注（字段冲突 6 条）+ conflict-report 未完全收敛"
+    title: "原型展示但契约未提供的 6 个字段（question_count/responses/change/totalVisitors/rating-avg+nps-score/share_url）"
+    evidence:
+      frontend: "frontend-detail §10.2 冲突清单 C-01~C-06；M-09/M-39/M-40/M-43/M-44/M-46 标 [INFERRED]"
+      contract: "Survey schema 无 question_count/response_count；DashboardOverview 无 change/totalVisitors；DashboardQuestionStat 仅 option_distribution（无 rating avg / nps 分组）；DashboardOverview/getSurvey 无 share_url 在 overview 端点"
+    verdict: "非 L2 MUST_FIX。判定理由：前端已按'原型优先'原则明确标注 [INFERRED] 并给出每条的降级/自算/协调方案，均不阻断编码起步。其中 C-05（rating avg / nps 分组）前端可从 option_distribution 自算；C-03/C-04（change/visitors）MVP 省略；C-01/C-02/C-06 需后端协调但有省略兜底路径。"
+    l3_directive: >
+      L3 处理指示（按优先级）：
+      (1) C-01 question_count [高] + C-02 response_count [中]：L3 后端 Implementer 建议在 listSurveys 的 SurveyListResponse.items 扩展 question_count/response_count 派生字段（聚合计算，不落库），或前端列表懒加载；二选一由 L3 integration_checker 裁定后记录。
+      (2) C-06 share_url [中]：Dashboard 通过 getSurvey 补充或缓存 publishSurvey 响应的 share_url（getSurvey 返回的 Survey 含 share_token，前端可拼 base_url + /s/ + share_token；注意 Survey 基础 schema 当前不含 share_token 字段，需 L3 确认 getSurvey 是否透出 share_token，否则走发布响应缓存）。
+      (3) C-03 change / C-04 totalVisitors [低]：MVP 省略，前端不展示 change 环比，visitors 复用 total_responses 或隐藏。
+      (4) C-05 rating avg / nps 分组 [中]：前端从 option_distribution 计算加权平均与 0-6/7-8/9-10 NPS 分组，无需后端改动。
+      L3 Implementer 必须在实现时记录每个 [INFERRED] 的实际取值方式；backend 补字段后前端优先用契约字段。
+    assigned_to: "L3-Implementer-Frontend / L3-Implementer-Backend / L3-integration_checker"
+
+  - id: SUG-L2C-03
+    origin: "frontend-detail 自述 + conflict-report INFO（tech-profile 缺失）"
+    title: "architecture/tech-profile.yml 缺失"
+    evidence:
+      frontend: "frontend-detail §0.0 声明 tech-profile.yml 不存在，但技术栈已被 shared-contracts.yml 行 5 + 真实原型 SFC 两处权威来源逐字锁定（Vue 3 + Vite + Pinia + Tailwind）"
+    verdict: "非阻断。技术栈已由 shared-contracts + 原型双重锁定，证据链闭合，前端设计据此推进无风险。"
+    l3_directive: "建议 L1 Architect 补齐 architecture/tech-profile.yml 以闭合正式证据链（非 L2/L3 阻断项）。L3 前端 Implementer 以 shared-contracts.yml + 原型 SFC 为技术栈权威。"
+    assigned_to: "L1-Architect（补齐建议） / L3-Implementer-Frontend"
+
+  - id: SUG-L2C-04
+    origin: "l2_challenger 交叉核对发现"
+    title: "conflict-report.yml INFO-03 与 frontend-detail v2.0 定位陈述已过时（原型现已存在）"
+    evidence:
+      conflict_report: "conflict-report.yml (2026-07-11) INFO-03 称 6 个 survey 原型文件不存在、prototype/ 为医疗问诊系统"
+      actual: "实测 hhspec/prototype/src/views/ 下 Login(60)/SurveyList(112)/AICreate(131)/SurveyEditor(203)/AnswerChat(264)/Dashboard(154).vue 均存在且行数与 frontend-detail v2.0 §0.2 引用完全一致（frontend-detail v2.0 dated 2026-07-12 已据恢复的原型重做为 prototype_copy_adapt 模式）"
+    verdict: "非 MUST_FIX。frontend-detail v2.0 是最新权威版本且与真实原型一致；conflict-report 为 07-11 旧版，其 INFO-03 结论已被 07-12 事实推翻，但属文档时间戳滞后，不影响设计正确性与 L3 可实现性。"
+    l3_directive: "L3 以 frontend-detail v2.0（prototype_copy_adapt）+ 真实原型 SFC 为准。协调者可在下一轮刷新 conflict-report INFO-03 状态（可选，非阻断）。L4 原型对照验证者按真实原型基线验收。"
+    assigned_to: "L2-Coordinator（可选刷新） / L3-Implementer-Frontend"
+
+  - id: SUG-L2C-05
+    origin: "conflict-report INFO-01（已记录）"
+    title: "frontend-detail 专章 B/§9 mock 映射表'关联需求'列 FUNC 编号标注瑕疵"
+    evidence:
+      detail: "reorderQuestions/deleteQuestion/dashboard 端点的 FUNC 编号标注与 acceptance-baseline 不完全对应（文档标注瑕疵，不影响 operationId/路径/契约正确性）"
+    verdict: "非 MUST_FIX。requirements-traceability-matrix.yml 的追溯为权威且正确。"
+    l3_directive: "L3 以 requirements-traceability-matrix.yml 为权威追溯来源；无需回退修正前端标注。"
+    assigned_to: "L3-Implementer-Frontend"
+
+# ==================================================================
+# 跳过的检查维度（激活矩阵裁剪）
+# ==================================================================
+skipped_checks:
+  - dimension: test_coverage_full
+    reason: "test_designer=false（activation-matrix l2_activation）—— 不要求测试骨架 TC-*，仅弱化评估验收可测性"
+  - dimension: error_detail
+    reason: "error_designer=false —— 错误处理沿用 decision.md 决策 11 HTTP 码体系，已内联于 api-detail §0.7 错误响应 + 各端点错误码映射表，无独立 error-detail.md 要求"
+  - dimension: compliance
+    reason: "compliance_designer=false —— 无独立合规详设要求"
+
+summary:
+  total_must_fix: 0
+  total_suggestions: 5
+  dimensions_pass: "5/5（completeness / consistency / implementability / test_coverage[弱化] / requirement_coverage）"
+  requirement_coverage: "37/37 (100%)"
+  endpoints_covered: "25/25 REST + 2 WS"
+  entities_covered: "6/6"
+  pages_covered: "6/6"
+  verdict_rationale: >
+    五维审查无任何阻断 L3 实现的确定性缺陷。25 端点四部分完整、6 实体数据层完整、6 页面前端详设完整；
+    api/data/frontend/shared-contracts 四方交叉一致（RM 引用无悬空、字段命名 snake_case 统一、WS 消息契约逐字对齐、
+    错误码体系统一、single_submit_entry 行锁一致）；37 项需求 100% 有 L2 落点。
+    已知观察项（SEC-006 v-html、6 字段冲突、tech-profile 缺失）均为 L3 编码阶段可处理项，前端设计已正确识别并给出方案，
+    列为 suggestions 并附明确 L3 处理指示，不阻断 PASS。

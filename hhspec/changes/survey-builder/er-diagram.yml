@@ -1,0 +1,77 @@
+entities:
+  - id: user
+    desc: "平台用户（创建者），含认证信息"
+    fields:
+      - {n: id, t: uuid, pk: true, source: "task-description > User 实体 [NEED_BACKEND_CHECK]"}
+      - {n: email, t: str, req: true, source: "task-description > User: 邮箱 JWT 登录"}
+      - {n: password_hash, t: str, req: true, source: "task-description > User: 密码哈希"}
+      - {n: nickname, t: str, source: "task-description > User: 昵称"}
+      - {n: created_at, t: datetime, source: "task-description > User: 注册时间"}
+    relations: []
+  - id: survey
+    desc: "问卷，含标题、状态、设置，由用户创建"
+    fields:
+      - {n: id, t: uuid, pk: true, source: "task-description > Survey 实体 [NEED_BACKEND_CHECK]"}
+      - {n: title, t: str, req: true, source: "task-description > Survey: 标题"}
+      - {n: description, t: str, source: "task-description > Survey: 描述"}
+      - {n: status, t: enum, vals: [draft, published, closed, deleted], source: "task-description > Survey: 状态（draft/published/closed）+ 自检规则 deleted"}
+      - {n: creator_id, t: ref, to: user, source: "task-description > Survey: 创建者 [INFERRED]"}
+      - {n: created_at, t: datetime, source: "task-description > Survey: 创建时间"}
+      - {n: deadline, t: datetime, source: "task-description > Survey: 截止时间"}
+      - {n: allow_anonymous, t: bool, source: "task-description > Survey: 是否允许匿名作答"}
+      - {n: settings, t: json, source: "task-description [INFERRED: JSONB 扩展设置如白名单/登录要求]"}
+    relations:
+      - {to: user, type: n1}
+      - {to: question, type: 1n}
+  - id: question
+    desc: "问卷中的题目，含类型、选项、跳转逻辑和校验规则"
+    fields:
+      - {n: id, t: uuid, pk: true, source: "task-description > Question 实体 [NEED_BACKEND_CHECK]"}
+      - {n: survey_id, t: ref, to: survey, source: "task-description [INFERRED: 关联问卷]"}
+      - {n: type, t: enum, vals: [single_choice, multiple_choice, text, rating, nps, matrix], source: "task-description > Question: 类型"}
+      - {n: title, t: str, req: true, source: "task-description > Question: 标题"}
+      - {n: options, t: json, source: "task-description > Question: 选项列表 JSONB"}
+      - {n: required, t: bool, source: "task-description > Question: 是否必填"}
+      - {n: sort_order, t: int, source: "task-description > Question: 排序"}
+      - {n: skip_logic, t: json, source: "task-description > Question: 跳转逻辑 JSONB（条件→目标题）"}
+      - {n: validation_rules, t: json, source: "task-description > Question: 校验规则 JSONB"}
+    relations:
+      - {to: survey, type: n1}
+  - id: answer
+    desc: "单次作答记录，含作答者标识和完成状态"
+    fields:
+      - {n: id, t: uuid, pk: true, source: "task-description > Answer 实体 [NEED_BACKEND_CHECK]"}
+      - {n: survey_id, t: ref, to: survey, source: "task-description [INFERRED: 关联问卷]"}
+      - {n: respondent_token, t: str, source: "task-description > Answer: 匿名作答者标识"}
+      - {n: user_id, t: ref, to: user, source: "task-description > Answer: 登录用户ID（匿名时为null）"}
+      - {n: status, t: enum, vals: [in_progress, completed, abandoned, deleted], source: "task-description > Answer: 完成状态 + 自检规则 deleted"}
+      - {n: started_at, t: datetime, source: "task-description > Answer: 作答开始时间"}
+      - {n: completed_at, t: datetime, source: "task-description > Answer: 作答完成时间"}
+      - {n: ip_address, t: str, source: "task-description > Answer: IP"}
+      - {n: user_agent, t: str, source: "task-description > Answer: UA"}
+    relations:
+      - {to: survey, type: n1}
+      - {to: user, type: n1}
+  - id: question_response
+    desc: "单题回答，含答案值和作答耗时"
+    fields:
+      - {n: id, t: uuid, pk: true, source: "task-description > QuestionResponse 实体 [NEED_BACKEND_CHECK]"}
+      - {n: question_id, t: ref, to: question, source: "task-description [INFERRED: 关联题目]"}
+      - {n: answer_id, t: ref, to: answer, source: "task-description [INFERRED: 关联作答记录]"}
+      - {n: value, t: json, source: "task-description > QuestionResponse: 答案值（多选为数组）JSONB"}
+      - {n: response_time_ms, t: int, source: "task-description > QuestionResponse: 作答耗时"}
+    relations:
+      - {to: question, type: n1}
+      - {to: answer, type: n1}
+  - id: ai_conversation
+    desc: "AI 对话创建会话，含对话历史和生成的问卷"
+    fields:
+      - {n: id, t: uuid, pk: true, source: "task-description > AIConversation 实体 [NEED_BACKEND_CHECK]"}
+      - {n: user_id, t: ref, to: user, source: "task-description [INFERRED: 关联用户]"}
+      - {n: messages, t: json, source: "task-description > AIConversation: 对话历史 JSONB"}
+      - {n: generated_survey_id, t: ref, to: survey, source: "task-description > AIConversation: 生成的问卷ID"}
+      - {n: status, t: enum, vals: [active, completed, cancelled, deleted], source: "task-description > AIConversation: 状态 + 自检规则 deleted"}
+      - {n: created_at, t: datetime, source: "task-description [INFERRED: 创建时间]"}
+    relations:
+      - {to: user, type: n1}
+      - {to: survey, type: n1}

@@ -1,9 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: [
-    './index.html',
-    './src/**/*.{vue,js,ts,jsx,tsx}',
-  ],
+  content: ['./index.html', './src/**/*.{vue,js,ts,jsx,tsx}'],
   theme: {
     extend: {
       colors: {
@@ -35,11 +32,6 @@ export default {
         warning: '#C28A2C',
         danger: '#A8453B',
         error: '#DC2626',
-        hl: {
-          bg: '#FEF3C7',
-          border: '#C28A2C',
-          deep: '#92400E',
-        },
       },
       fontFamily: {
         sans: ['"PingFang SC"', '"Noto Sans SC"', 'Inter', 'system-ui', 'sans-serif'],
@@ -47,38 +39,27 @@ export default {
         mono: ['"JetBrains Mono"', 'ui-monospace', 'Menlo', 'monospace'],
       },
       fontSize: {
-        'page-h1': ['1.833rem', { lineHeight: '1.3', fontWeight: '500' }],
-        'admin-h1': ['20px', { lineHeight: '1.4', fontWeight: '600' }],
-        'admin-body': ['14px', { lineHeight: '1.6', fontWeight: '400' }],
-        'button': ['14px', { lineHeight: '1', fontWeight: '500' }],
-        'table-header': ['12px', { lineHeight: '1.2', fontWeight: '600', letterSpacing: '0.04em' }],
-        'badge': ['11px', { lineHeight: '1', fontWeight: '600' }],
+        'display-lg': ['2.25rem', { lineHeight: '2.75rem', fontWeight: '600' }],
+        'display-md': ['1.5rem', { lineHeight: '2rem', fontWeight: '600' }],
+        'display-sm': ['1.25rem', { lineHeight: '1.75rem', fontWeight: '600' }],
+        'body-lg': ['1.125rem', { lineHeight: '1.75rem' }],
+        'body-md': ['0.938rem', { lineHeight: '1.5rem' }],
+        'body-sm': ['0.813rem', { lineHeight: '1.25rem' }],
+      },
+      spacing: {
+        '18': '4.5rem',
+        '88': '22rem',
       },
       borderRadius: {
-        'xs': '2px',
-        'sm': '4px',
-        'DEFAULT': '6px',
+        'sm': '6px',
         'md': '8px',
         'lg': '12px',
-        'modality': '14px',
-        'full': '999px',
+        'xl': '16px',
       },
       boxShadow: {
-        'subtle': '0 1px 2px rgba(15,23,42,0.04)',
-        'soft': '0 4px 16px rgba(15,23,42,0.06)',
-        'card-hover': '0 12px 28px rgba(24,80,88,0.08)',
-        'drawer': '-16px 0 48px rgba(15,23,42,0.12)',
-        'tooltip': '0 8px 24px rgba(0,0,0,0.18)',
-        'focus-ink': '0 0 0 3px rgba(24,24,27,0.06)',
-        'focus-cdx': '0 0 0 2px rgba(24,80,88,0.15)',
-      },
-      maxWidth: {
-        'narrow': '720px',
-        'wide': '1280px',
-        'ultra': '1440px',
-      },
-      transitionTimingFunction: {
-        'expo': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'card': '0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
+        'card-hover': '0 4px 12px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.04)',
+        'dialog': '0 20px 60px rgba(0,0,0,0.12), 0 8px 20px rgba(0,0,0,0.08)',
       },
     },
   },

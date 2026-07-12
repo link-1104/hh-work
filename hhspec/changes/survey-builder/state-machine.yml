@@ -1,0 +1,29 @@
+machines:
+  - id: survey
+    entity: survey
+    states: [draft, published, closed, deleted]
+    initial: draft
+    transitions:
+      - {from: draft, event: publish, to: published, guard: "has_questions"}
+      - {from: published, event: close, to: closed}
+      - {from: draft, event: delete, to: deleted}
+      - {from: closed, event: delete, to: deleted}
+  - id: answer
+    entity: answer
+    states: [in_progress, completed, abandoned, deleted]
+    initial: in_progress
+    transitions:
+      - {from: in_progress, event: submit, to: completed}
+      - {from: in_progress, event: abandon, to: abandoned}
+      - {from: in_progress, event: delete_by_creator, to: deleted}
+      - {from: completed, event: delete_by_creator, to: deleted}
+      - {from: abandoned, event: delete_by_creator, to: deleted}
+  - id: ai_conversation
+    entity: ai_conversation
+    states: [active, completed, cancelled, deleted]
+    initial: active
+    transitions:
+      - {from: active, event: generate_success, to: completed}
+      - {from: active, event: cancel, to: cancelled}
+      - {from: completed, event: delete, to: deleted}
+      - {from: cancelled, event: delete, to: deleted}

@@ -1,0 +1,177 @@
+# L1 架构对抗审查报告 — survey-builder
+# reviewer: pd:l1_challenger
+# date: 2026-07-11
+# scope: L1 全部产出（domain-model / OpenAPI 25 端点 / data-flow / error-strategy）
+# baseline: decision.md(13+BE) / er-diagram / state-machine / business-flow / acceptance-baseline(15 FUNC+10 EDGE+7 SEC+5 PERF)
+
+verdict: PASS
+round: 1
+
+summary:
+  audited_docs: 4        # domain-model / openapi / data-flow / error-strategy
+  baseline_docs: 5       # decision / er-diagram / state-machine / business-flow / acceptance-baseline
+  must_fix_count: 0
+  suggestion_count: 5
+  conclusion: >
+    四份 L1 产出相互自洽、与 L0（er-diagram/state-machine/business-flow）无实质矛盾，
+    15 FUNC / 10 EDGE 全部有架构落点，7 SEC 覆盖 6 项，技术栈可落地，MVP 单体演进空间恰当，
+    OpenAPI 3.0.3 与 RESTful/决策约束符合。发现 5 项非阻断改进点（含 checker 提出的 OBS-01 / W-02），
+    均可在 L2/实现阶段处理，不构成阻断实现的缺陷，判定 PASS。
+
+dimensions:
+
+  consistency:
+    status: pass
+    checked:
+      - "6 实体（user/survey/question/answer/question_response/ai_conversation）domain-model / OpenAPI schema / er-diagram 三方字段名+类型逐一比对一致（含 User 响应正确剔除 password_hash，SEC-002）"
+      - "3 状态机（survey/answer/ai_conversation）domain-model INV-2/6/10 与 state-machine.yml 转换集完全一致；枚举值 SurveyStatus/AnswerStatus/AIConversationStatus 与 er-diagram vals 一致"
+      - "data-flow 6 条数据流引用的端点均存在于 OpenAPI；序列图参与者（SM/AE/AN + API/SVC/REPO）与 domain 子域一致"
+      - "错误策略 6 类 HTTP 码（401/403/404/422/429/500）与 decision.md 决策 11、OpenAPI responses 一致"
+      - "命名一致：respondent_token / share_token / creator_id / generated_survey_id 全文档统一；operationId camelCase 统一"
+    issues: []   # 存在 2 项非阻断瑕疵，见 suggestions SUG-01 / SUG-02（不影响维度自洽判定）
+
+  completeness:
+    status: pass
+    checked:
+      - "15 FUNC 全部有 OpenAPI 端点落点（FUNC-001~015 逐项映射，AI 创建/编辑/发布/关闭/删除/作答/看板全链路闭环）"
+      - "10 EDGE 全部有 error-strategy 处理方案（触发/传播/处理/来源四要素齐全）"
+      - "SEC 覆盖 6/7：SEC-001(Fat Backend AI Key) / SEC-002(JWT≤24h expires_in maximum 86400) / SEC-003(匿名 token) / SEC-004(不可枚举 token minLength 16) / SEC-005(参数化查询) / SEC-007(tenant 过滤 403) 均有落点"
+      - "PERF 5 项：首字<3s / WS 推送<500ms / 看板<2s / 生成<30s 在 data-flow+error-strategy 有约束落点；首屏<2s 属前端职责合理不在后端架构"
+      - "四份必需产出齐全非空，domain-model 含『领域边界』章节（子域职责+依赖矩阵）"
+    issues: []   # 存在 2 项非阻断缺口，见 suggestions SUG-04（SEC-006）/ SUG-05（EDGE-006 flagged）
+
+  feasibility:
+    status: pass
+    checked:
+      - "FastAPI 原生支持 WebSocket（101 Upgrade），/ws/ai/conversations 与 /ws/answer 通道可落地；多 worker 下 WS 状态由 Redis（conv:/answer: key）共享，单机 Docker Compose 可行"
+      - "PostgreSQL JSONB 聚合可行：逐题统计用 jsonb_array_elements 展开 + GROUP BY，符合决策 7；100 条聚合<2s 在单机 PG 可达"
+      - "并发一致性可行：EDGE-005 提交事务内 SELECT survey FOR UPDATE 行锁 + status 校验，防关闭/提交竞态（DC-4/DC-7）"
+      - "聚合根划分合理：Survey+Question、Answer+QuestionResponse 均 1 根+1 实体，User/AIConversation 独立根，无过大聚合"
+      - "依赖无环：AN→AE→SM 单向，DFS 检测 SM 为汇点"
+      - "错误码体系无重复、分类合理：MVP 复用 HTTP 码 + message/detail 区分业务语义，前端按 code 拦截可落地"
+      - "AI 降级完整：对话有手动 fallback（POST /surveys + 题目 CRUD），看板 overview/questions 纯 SQL 与 AI insights 解耦，AI 故障不阻断主链路"
+    issues: []
+
+  evolvability:
+    status: pass
+    checked:
+      - "接口版本化：servers URL 含 /v1，info.version 1.0.0，具备版本演进基线"
+      - "Breaking Change：bootstrap/greenfield 模式，无已有契约可对比，EVO-02/03 不适用（标记 pass）"
+      - "扩展点恰当：survey.settings JSONB（登录要求/白名单）、领域事件表（标注进程内同步实现，预留异步演进）、三子域逻辑隔离物理同库（预留垂直拆分空间）"
+      - "数据模型扩展性：options/skip_logic/validation_rules/messages/settings 均 JSONB，支持无 schema 迁移扩展"
+      - "不过度设计：决策 10/13 明确 MVP<100 用户单体，未引入分布式事务/微服务/消息队列，符合 MVP 克制原则"
+    issues: []
+
+  compliance:
+    status: pass
+    checked:
+      - "OpenAPI 3.0.3 结构完整：info/servers/tags/security/paths/components(schemas/parameters/responses/securitySchemes) 齐全"
+      - "命名规范：路径复数资源 kebab-case（/surveys、/answers），Schema PascalCase，operationId camelCase"
+      - "HTTP 方法语义正确：GET 查询 / POST 创建+动作 / PATCH 局部更新 / DELETE 删除；状态码 201/200/204/101/4xx/5xx 语义准确"
+      - "WebSocket 用 GET+101+x-websocket 扩展描述（OpenAPI 3.0 无原生 WS，社区通行做法，合规）"
+      - "决策约束符合：Fat Backend（BE-DIM-1 响应，AI 代理端点全覆盖）、SEC-001 AI Key 仅后端（无前端直连 AI 路径）、决策 11 错误策略一致"
+    issues: []   # 契约 422 表达精度问题见 suggestions SUG-01（不违反 OpenAPI 规范本身）
+
+must_fix: []   # 无阻断实现的缺陷
+
+suggestions:
+
+  - id: SUG-01
+    ref: OBS-01
+    dimension: consistency / compliance
+    severity: SUGGEST
+    title: "OpenAPI 契约 422 统一 $ref ValidationError（required errors[]），未声明业务规则型 422 的 ErrorResponse 双形态"
+    evidence:
+      contract: "survey-builder-api.openapi.yml — 所有 422 均 $ref '#/components/responses/ValidationError' → ValidationErrorResponse(required:[code,message,errors]) L1708-1723；ValidationError response L1754-1759"
+      strategy: "error-strategy.md L71『422 | ... | ValidationError / ErrorResponse』L79-84 业务规则型 422（空题发布/未保存发布/关闭后作答/匿名标识缺失）实际返回 {code,message,detail} 无 errors[]"
+    description: >
+      契约声明 422 恒含 errors[]，但发布 guard(EDGE-010)/关闭后作答(EDGE-007)/未保存(EDGE-003)/匿名标识缺失(BR-4)
+      为业务规则型 422，实际返回 ErrorResponse 形态（无 errors[]）。按契约生成的客户端会误期望 errors[] 恒存在，
+      访问 errors[0] 时对业务型 422 可能空指针。属契约表达精度问题，OpenAPI 语法本身合法。
+    recommendation: >
+      任选其一（推荐 A）：
+      A. 将 ValidationError response schema 改为 oneOf:[ValidationErrorResponse, ErrorResponse]，并在 description 区分
+         『Pydantic 校验失败→errors[]；业务规则拦截→detail』；
+      B. 为业务规则型 422 单独定义 BusinessRuleError response（$ref ErrorResponse），对应端点改引用它；
+      C. 统一 422 恒返回 ValidationErrorResponse，业务规则错误也塞入 errors[]（field 置空/置业务字段）。
+    fix_stage: "L2 契约细化 或 实现阶段（前端 422 处理需对 errors[] 做存在性判空）"
+
+  - id: SUG-02
+    ref: W-02
+    dimension: consistency / feasibility
+    severity: SUGGEST
+    title: "REST 作答端点与 WebSocket 作答通道双写路径，单题采集/完成提交校验逻辑存在分叉风险"
+    evidence:
+      rest: "OpenAPI PATCH /answers/{id}(submitQuestionResponse L651-684) + POST /answers/{id}/submit(submitAnswer L686-712)"
+      ws: "OpenAPI /ws/answer/{shareToken} WSAnswerClientMessage answer/submit L729-736；data-flow 数据流4 仅绘制 WS 路径（UPSERT question_response via WS）L210-227"
+    description: >
+      单题回答（WS answer 帧 vs REST PATCH /answers/{id}）与完成提交（WS submit 帧 vs REST POST /answers/{id}/submit）
+      各有两条写入路径。data-flow 仅描述 WS 路径的 EDGE-005 行锁 + EDGE-007 关闭校验，REST 路径未明确同等保护，
+      两路径校验逻辑若分别实现易分叉，可能导致 REST 提交绕过行锁/关闭校验（EDGE-005/007 保护缺失）。
+    recommendation: >
+      在 data-flow 或 L2 明确：REST 与 WS 两路径共用同一 AnswerService 提交方法（BR-3/INV-7 行锁校验、
+      status=published 校验、状态机流转下沉至 Service 层单一入口），API/WS 层仅做协议适配；
+      并在契约或 data-flow 注明两路径的定位（如 WS 为主交互路径、REST 为降级/兼容路径）。
+    fix_stage: "L2 详细设计（Service 层单一提交入口）"
+
+  - id: SUG-03
+    dimension: completeness / consistency
+    severity: SUGGEST
+    title: "state-machine 定义的 answer.delete_by_creator 转换（domain 已复述 AnswerDeletedByCreator 事件）在 OpenAPI 无对应端点"
+    evidence:
+      statemachine: "state-machine.yml answer: in_progress/completed/abandoned →(delete_by_creator)→ deleted 三条转换 L17-20"
+      domain: "domain-model.md INV-6『三态均可被创建者软删除为 deleted』L132、Answer.deleteByCreator() 行为 L137、AnswerDeletedByCreator 事件 L298"
+      contract: "OpenAPI 25 端点中 DELETE 仅 /surveys/{id} 与 /questions/{id}，无 DELETE /answers/{id}"
+    description: >
+      L0 state-machine 明确定义 answer 的 delete_by_creator 转换且 domain-model 已复述，但契约缺少对应删除端点。
+      acceptance-baseline 无对应 FUNC 验收项（BR-8 仅要求作答仅创建者可见），故不阻断核心验收，但构成
+      state-machine/domain 与契约之间的落点缺口。
+    recommendation: >
+      任选其一：A. 补充 DELETE /answers/{id}（创建者软删除作答，204，tenant 过滤 SEC-007）使契约与状态机对齐；
+      B. 若 MVP 暂不实现该能力，在 domain-model 或 decision.md 显式标注『answer.delete_by_creator 为预留转换，MVP 不开放端点』，
+      避免下游误判缺失。
+    fix_stage: "L2 契约补充 或 决策显式标注"
+
+  - id: SUG-04
+    dimension: completeness / compliance
+    severity: SUGGEST
+    title: "SEC-006（XSS 防护：Vue 3 转义 + CSP header）在四份 L1 产出中无任何架构落点"
+    evidence:
+      baseline: "acceptance-baseline.md SEC-006『XSS 防护 | Vue 3 默认转义 + CSP header』L77"
+      gap: "data-flow / error-strategy / domain-model / OpenAPI 均未提及 CSP response header 或 XSS 防护职责"
+    description: >
+      7 项 SEC 中 SEC-006 是唯一无架构层落点者。Vue 3 默认转义由前端框架保证（决策 3 已选型），
+      但 CSP header 需后端在 HTTP 响应中设置，属 Fat Backend 职责，架构层未提及。不阻断实现（标准中间件即可），
+      但作为安全红线之一应在架构层明确责任归属。
+    recommendation: >
+      在 data-flow.md『各层职责』或 error-strategy 补充：API 层统一注入 CSP / X-Content-Type-Options 等安全响应头
+      （FastAPI middleware），并注明富文本/AI 生成内容渲染前端依赖 Vue 3 转义（SEC-006）。
+    fix_stage: "L1.3 补充 或 L2 安全中间件设计"
+
+  - id: SUG-05
+    dimension: completeness
+    severity: SUGGEST
+    title: "EDGE-006 敏感词审核标记（flagged）在 Question / AIMessage schema 无显式字段"
+    evidence:
+      strategy: "error-strategy.md EDGE-006『落库时在 messages/题目结构中附审核标记，前端展示审核标记』L173-175"
+      contract: "OpenAPI Question schema(L1008-1051) 与 AIMessage schema(L1158-1173) 均无 flagged/审核标记字段"
+    description: >
+      EDGE-006 处理方案要求对 AI 生成内容附 flagged 审核标记并由前端展示，但契约 schema 未声明该字段。
+      Question.options / AIConversation.messages 为 JSONB（additionalProperties 可承载），实现上不阻断，
+      但契约层未显式表达该字段，前端与后端对审核标记结构缺乏契约约束。
+    recommendation: >
+      在 Question schema 增补可选 `flagged: boolean` + `moderation` 对象，或在 AIMessage 增补审核标记字段；
+      若坚持用 JSONB 承载，在 error-strategy 或契约 description 注明标记的 JSON 结构约定。
+    fix_stage: "L2 契约细化"
+
+# ---- 复核 checker 已知观察项结论 ----
+checker_observations_verdict:
+  OBS-01: "确认成立，归 SUG-01（consistency/compliance suggestion）。契约 422 表达精度问题，可 L2/实现阶段处理，不阻断 → 不判 FAIL"
+  W-02: "确认成立，归 SUG-02（consistency/feasibility suggestion）。双写路径校验分叉风险，L2 下沉 Service 单一入口可解，不阻断 → 不判 FAIL"
+
+# ---- 未纳入 must_fix 的判定说明 ----
+non_blocking_rationale: >
+  全部 5 项 suggestion 均满足『可在 L2 详细设计或实现阶段处理、不阻断 L1 通过下游消费』：
+  SUG-01/05 为契约表达精度（语法合法、语义可实现）；SUG-02 为实现层职责下沉（Service 单一入口）；
+  SUG-03 为预留转换的端点/标注补齐（无 FUNC 验收要求）；SUG-04 为安全中间件职责归属（标准实践）。
+  无任何一项导致架构自相矛盾、需求遗漏核心验收、技术不可实现或违反 SEC 红线本身，故 verdict=PASS。

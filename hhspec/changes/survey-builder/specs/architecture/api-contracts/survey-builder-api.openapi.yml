@@ -1,0 +1,1781 @@
+openapi: 3.0.3
+info:
+  title: AI 原生问卷平台 API (survey-platform)
+  description: |
+    AI 原生问卷平台的接口契约。单一限界上下文 `survey-platform`（Fat Backend，
+    Python FastAPI + PostgreSQL/JSONB），按三个逻辑子域组织：
+
+    - **认证（User）**：创建者账户注册、JWT 登录、Token 刷新。
+    - **问卷管理子域（SM）**：AI 对话式创建、问卷/题目 CRUD 与排序、发布/关闭/删除状态流转。
+    - **作答引擎子域（AE）**：公开分享访问、WebSocket 对话式作答、匿名/登录作答会话、单题采集与提交/放弃。
+    - **数据分析子域（AN）**：回收概览、逐题统计、AI 洞察。
+
+    ## 认证模型（decision.md 决策 6 / SEC-002）
+    - 创建者：JWT `Bearer` token，access_token 过期 ≤ 24h，refresh_token ≤ 7 天。
+    - 作答者：默认匿名，通过 `respondent_token`（浏览器 token）标识；登录用户可关联 User ID。
+    - AI API Key 仅后端持有，前端不接触任何密钥（SEC-001 / BE-DIM-1 Fat Backend）。
+
+    ## 错误码（decision.md 决策 11）
+    - 401 JWT 过期/无效 · 403 无权访问 · 404 资源不存在 · 422 请求校验失败
+    - 429 AI API 限流 · 500 内部错误
+
+    ## 版本历史
+    - v1.0.0 (2026-07-11): 初始版本（L1.2 接口契约）
+  version: 1.0.0
+  contact:
+    name: survey-platform team
+    email: dev@survey-platform.local
+
+servers:
+  - url: https://api.survey-platform.local/v1
+    description: 生产环境
+  - url: http://localhost:8000/v1
+    description: 本地开发环境（Docker Compose）
+
+tags:
+  - name: auth
+    description: 认证（User）——注册、登录、Token 刷新
+  - name: ai-conversation
+    description: 问卷管理子域（SM）——AI 对话式创建问卷
+  - name: survey
+    description: 问卷管理子域（SM）——问卷 CRUD 与状态流转
+  - name: question
+    description: 问卷管理子域（SM）——题目 CRUD 与排序
+  - name: answering
+    description: 作答引擎子域（AE）——公开访问与对话式作答
+  - name: dashboard
+    description: 数据分析子域（AN）——回收看板与 AI 洞察
+
+security:
+  - BearerAuth: []
+
+paths:
+  # ==================================================================
+  # 认证（User）
+  # ==================================================================
+  /auth/register:
+    post:
+      summary: 创建者注册
+      description: |
+        使用 email + 密码注册创建者账户。email 唯一（BR-7 / SEC-002），
+        密码以哈希存储，不存明文。重复 email 返回 422。
+      operationId: registerUser
+      tags: [auth]
+      security: []
+      x-acceptance: [SEC-002]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: 注册成功，返回用户信息与 JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /auth/login:
+    post:
+      summary: 创建者登录
+      description: |
+        使用 email + 密码登录，成功返回 access_token（≤24h）与 refresh_token（≤7 天）。
+        凭据错误返回 401（SEC-002 / 决策 6）。
+      operationId: loginUser
+      tags: [auth]
+      security: []
+      x-acceptance: [SEC-002]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /auth/refresh:
+    post:
+      summary: 刷新 access_token
+      description: |
+        使用有效 refresh_token 换取新的 access_token（≤24h）。refresh_token
+        无效或过期返回 401（SEC-002）。
+      operationId: refreshToken
+      tags: [auth]
+      security: []
+      x-acceptance: [SEC-002]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: 刷新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ==================================================================
+  # 问卷管理子域（SM）——AI 对话式创建
+  # ==================================================================
+  /ai/conversations:
+    post:
+      summary: 发起 AI 对话式创建会话
+      description: |
+        创建者发起 AI 对话式问卷创建会话（entity: ai_conversation，初始 status=active）。
+        返回会话 id，随后通过 WebSocket `/ws/ai/conversations/{id}` 进行对话式生成
+        （含反问澄清）。业务流程见 F-survey-create n1→n3。
+      operationId: createAIConversation
+      tags: [ai-conversation]
+      x-acceptance: [FUNC-001]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AIConversationCreate'
+      responses:
+        '201':
+          description: 会话创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIConversation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /ws/ai/conversations/{id}:
+    get:
+      summary: '[WebSocket] AI 对话式生成问卷通道'
+      description: |
+        **协议：WebSocket（ws/wss），HTTP 101 Upgrade。**
+
+        创建者通过本通道与 AI 进行对话式问卷生成。AI 在生成前进行**反问澄清**
+        （目标受众、题目数量、风格偏好，FUNC-002），随后流式返回生成的题目结构。
+        用户可实时取消（EDGE-009，或调用 POST /ai/conversations/{id}/cancel）。
+        AI API 超时返回错误事件，允许重试，不丢失已输入内容（EDGE-001）。
+
+        鉴权：连接握手时通过 `Authorization: Bearer <jwt>` 或首帧 `auth` 消息携带 JWT。
+
+        ### 客户端 → 服务端消息（WSAIClientMessage）
+        - `user_message`：用户描述/回答澄清问题
+        - `confirm`：确认生成结果，触发 active→completed 并落库 draft 问卷（F-survey-create n7→n8）
+        - `cancel`：取消会话（active→cancelled，EDGE-009）
+
+        ### 服务端 → 客户端消息（WSAIServerMessage）
+        - `clarify`：AI 反问澄清（FUNC-002）
+        - `token`：流式生成片段（AI 首字响应 < 3s，PERF）
+        - `survey_generated`：生成完成，附 draft 问卷预览与 generated_survey_id
+        - `error`：AI 调用失败/超时（EDGE-001）
+      operationId: connectAIConversationWs
+      tags: [ai-conversation]
+      x-acceptance: [FUNC-001, FUNC-002, EDGE-001, EDGE-009]
+      x-websocket:
+        protocol: wss
+        subprotocol: json
+        client_messages:
+          $ref: '#/components/schemas/WSAIClientMessage'
+        server_messages:
+          $ref: '#/components/schemas/WSAIServerMessage'
+      parameters:
+        - $ref: '#/components/parameters/ConversationIdParam'
+      responses:
+        '101':
+          description: 切换协议，WebSocket 连接建立
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /ai/conversations/{id}/cancel:
+    post:
+      summary: 取消 AI 对话会话
+      description: |
+        用户取消进行中的 AI 会话（active→cancelled）。已生成的题目保留在对话历史
+        `messages` 中（EDGE-009 / INV-11）。
+      operationId: cancelAIConversation
+      tags: [ai-conversation]
+      x-acceptance: [EDGE-009]
+      parameters:
+        - $ref: '#/components/parameters/ConversationIdParam'
+      responses:
+        '200':
+          description: 会话已取消
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIConversation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ==================================================================
+  # 问卷管理子域（SM）——问卷 CRUD
+  # ==================================================================
+  /surveys:
+    get:
+      summary: 获取问卷列表
+      description: |
+        获取当前创建者的问卷列表，支持关键词搜索（title）与状态筛选。
+        仅返回归属当前登录创建者的问卷（SEC-007 tenant 过滤）。
+      operationId: listSurveys
+      tags: [survey]
+      x-acceptance: [SEC-007]
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: search
+          in: query
+          description: 搜索关键词（匹配问卷标题）
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          description: 按状态筛选
+          schema:
+            $ref: '#/components/schemas/SurveyStatus'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SurveyListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    post:
+      summary: 创建问卷
+      description: |
+        手动创建一份 draft 问卷（AI 生成路径见 /ai/conversations）。
+        创建者由 JWT 推断（creator_id）。
+      operationId: createSurvey
+      tags: [survey]
+      x-acceptance: [FUNC-003]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SurveyCreate'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Survey'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /surveys/{id}:
+    get:
+      summary: 获取问卷详情（含题目）
+      description: |
+        获取问卷详情及其题目集合（FUNC-003：查看 AI 生成结果并微调）。
+        仅创建者本人可访问（SEC-007）。
+      operationId: getSurvey
+      tags: [survey]
+      x-acceptance: [FUNC-003, SEC-007]
+      parameters:
+        - $ref: '#/components/parameters/SurveyIdParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SurveyWithQuestions'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    patch:
+      summary: 更新问卷元信息
+      description: |
+        更新问卷标题/描述/截止时间/匿名设置等元信息（FUNC-004 编辑）。
+        题目编辑走题目端点。仅 draft 状态可编辑核心内容（EDGE-003）。
+      operationId: updateSurvey
+      tags: [survey]
+      x-acceptance: [FUNC-004, EDGE-003]
+      parameters:
+        - $ref: '#/components/parameters/SurveyIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SurveyUpdate'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Survey'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    delete:
+      summary: 删除问卷（软删除）
+      description: |
+        软删除 draft 或 closed 问卷（status→deleted）。保留问卷、题目及关联作答数据，
+        不物理删除（FUNC-007 / EDGE-008 / INV-3）。
+      operationId: deleteSurvey
+      tags: [survey]
+      x-acceptance: [FUNC-007, EDGE-008]
+      parameters:
+        - $ref: '#/components/parameters/SurveyIdParam'
+      responses:
+        '204':
+          description: 软删除成功
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /surveys/{id}/publish:
+    post:
+      summary: 发布问卷
+      description: |
+        将 draft 问卷发布为公开链接（draft→published）。**Guard：至少一道题目**
+        （FUNC-005 / EDGE-010 / INV-1）；无题目返回 422。发布成功生成含随机
+        不可枚举 token 的分享链接（SEC-004，F-survey-publish n5）。
+      operationId: publishSurvey
+      tags: [survey]
+      x-acceptance: [FUNC-005, EDGE-010, SEC-004]
+      parameters:
+        - $ref: '#/components/parameters/SurveyIdParam'
+      responses:
+        '200':
+          description: 发布成功，返回问卷与分享链接
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SurveyPublishResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /surveys/{id}/close:
+    post:
+      summary: 关闭问卷
+      description: |
+        关闭已发布问卷停止回收（published→closed）。关闭后拒绝新作答提交
+        （FUNC-006 / EDGE-007 / INV-4）。
+      operationId: closeSurvey
+      tags: [survey]
+      x-acceptance: [FUNC-006, EDGE-007]
+      parameters:
+        - $ref: '#/components/parameters/SurveyIdParam'
+      responses:
+        '200':
+          description: 关闭成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Survey'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ==================================================================
+  # 问卷管理子域（SM）——题目 CRUD 与排序
+  # ==================================================================
+  /surveys/{id}/questions:
+    post:
+      summary: 新增题目
+      description: |
+        向问卷追加一道题目（FUNC-004）。题目随 Survey 聚合根存续（组合关系）。
+        支持类型、选项、必填、排序、跳转逻辑、校验规则。
+      operationId: addQuestion
+      tags: [question]
+      x-acceptance: [FUNC-004]
+      parameters:
+        - $ref: '#/components/parameters/SurveyIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionCreate'
+      responses:
+        '201':
+          description: 新增成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /surveys/{id}/questions/reorder:
+    patch:
+      summary: 调整题目顺序
+      description: |
+        批量调整问卷内题目的 sort_order（FUNC-004 拖拽排序）。请求携带全部题目的
+        新顺序映射，服务端整体更新以保证一致性。
+      operationId: reorderQuestions
+      tags: [question]
+      x-acceptance: [FUNC-004]
+      parameters:
+        - $ref: '#/components/parameters/SurveyIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionReorderRequest'
+      responses:
+        '200':
+          description: 排序更新成功，返回更新后的题目列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Question'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /questions/{id}:
+    patch:
+      summary: 更新题目
+      description: |
+        更新单道题目的类型/标题/选项/必填/跳转逻辑/校验规则（FUNC-004）。
+      operationId: updateQuestion
+      tags: [question]
+      x-acceptance: [FUNC-004]
+      parameters:
+        - $ref: '#/components/parameters/QuestionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionUpdate'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    delete:
+      summary: 删除题目
+      description: |
+        从问卷中删除一道题目（FUNC-004）。
+      operationId: deleteQuestion
+      tags: [question]
+      x-acceptance: [FUNC-004]
+      parameters:
+        - $ref: '#/components/parameters/QuestionIdParam'
+      responses:
+        '204':
+          description: 删除成功
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ==================================================================
+  # 作答引擎子域（AE）——公开访问与对话式作答
+  # ==================================================================
+  /s/{shareToken}:
+    get:
+      summary: 通过分享 token 获取公开问卷
+      description: |
+        作答者通过分享链接（含随机不可枚举 token，SEC-004）获取已发布问卷及题目
+        （公开视图，不泄露创建者敏感信息）。仅 published 问卷可访问；已关闭/删除返回 404。
+      operationId: getSurveyByShareToken
+      tags: [answering]
+      security: []
+      x-acceptance: [SEC-004, FUNC-008]
+      parameters:
+        - $ref: '#/components/parameters/ShareTokenParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicSurvey'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /answers:
+    post:
+      summary: 开始作答会话
+      description: |
+        创建一次作答会话（entity: answer，初始 status=in_progress，F-answer-submit n2）。
+        匿名作答者提供浏览器 `respondent_token`（不关联身份信息，SEC-003）；登录用户
+        可携带 JWT 关联 user_id（FUNC-012 / BR-4）。二者至少其一。
+      operationId: createAnswer
+      tags: [answering]
+      security:
+        - {}
+        - BearerAuth: []
+      x-acceptance: [FUNC-012, SEC-003]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerCreate'
+      responses:
+        '201':
+          description: 作答会话已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Answer'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /answers/{id}:
+    patch:
+      summary: 提交单题回答
+      description: |
+        提交作答会话中对某道题目的答案（entity: question_response，F-answer-submit n4）。
+        value 为 JSONB，多选为数组；记录 response_time_ms 作答耗时。断线重连后可继续
+        提交，已采集回答不丢失（EDGE-002 / EDGE-004 / INV-8）。
+      operationId: submitQuestionResponse
+      tags: [answering]
+      security:
+        - {}
+        - BearerAuth: []
+      x-acceptance: [FUNC-011, EDGE-002, EDGE-004]
+      parameters:
+        - $ref: '#/components/parameters/AnswerIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionResponseSubmit'
+      responses:
+        '200':
+          description: 单题回答已记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /answers/{id}/submit:
+    post:
+      summary: 完成并提交作答
+      description: |
+        完成全部题目后提交，记录完整作答（in_progress→completed，FUNC-011 / INV-7）。
+        若问卷已关闭（closed），拒绝提交并返回 422（EDGE-007 / INV-4）。
+      operationId: submitAnswer
+      tags: [answering]
+      security:
+        - {}
+        - BearerAuth: []
+      x-acceptance: [FUNC-011, EDGE-007]
+      parameters:
+        - $ref: '#/components/parameters/AnswerIdParam'
+      responses:
+        '200':
+          description: 作答已提交完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Answer'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /ws/answer/{shareToken}:
+    get:
+      summary: '[WebSocket] 对话式作答通道'
+      description: |
+        **协议：WebSocket（ws/wss），HTTP 101 Upgrade。匿名可访问。**
+
+        作答者通过本通道以聊天气泡式界面逐题作答（FUNC-008）。服务端逐题推送
+        （< 500ms/题，PERF），作答者可**跳过/打断 AI**（FUNC-009 双向通信）。
+        连接中断后按 `respondent_token` 自动重连并恢复进度，已答题目不丢失
+        （EDGE-002 / EDGE-004 / INV-8）。超时或主动放弃标记为 abandoned
+        （FUNC-010，in_progress→abandoned）。
+
+        鉴权：匿名握手；首帧 `start` 消息携带 shareToken + respondent_token
+        （登录用户可附 JWT）。
+
+        ### 客户端 → 服务端消息（WSAnswerClientMessage）
+        - `start`：开始/恢复作答，携带 respondent_token
+        - `answer`：提交单题回答（question_id + value + response_time_ms）
+        - `skip`：跳过当前题目（FUNC-009）
+        - `interrupt`：打断 AI 推送（FUNC-009）
+        - `submit`：完成提交（in_progress→completed）
+        - `abandon`：主动放弃（in_progress→abandoned，FUNC-010）
+
+        ### 服务端 → 客户端消息（WSAnswerServerMessage）
+        - `question`：推送下一题（含题目定义）
+        - `resume`：重连后返回已答进度快照（EDGE-002/004）
+        - `completed`：作答完成确认
+        - `error`：连接/作答错误
+      operationId: connectAnswerWs
+      tags: [answering]
+      security: []
+      x-acceptance: [FUNC-008, FUNC-009, FUNC-010, EDGE-002, EDGE-004]
+      x-websocket:
+        protocol: wss
+        subprotocol: json
+        anonymous: true
+        reconnect_key: respondent_token
+        client_messages:
+          $ref: '#/components/schemas/WSAnswerClientMessage'
+        server_messages:
+          $ref: '#/components/schemas/WSAnswerServerMessage'
+      parameters:
+        - $ref: '#/components/parameters/ShareTokenParam'
+      responses:
+        '101':
+          description: 切换协议，WebSocket 连接建立
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ==================================================================
+  # 数据分析子域（AN）——回收看板
+  # ==================================================================
+  /surveys/{id}/dashboard/overview:
+    get:
+      summary: 回收概览
+      description: |
+        创建者查看问卷回收概览：回收数、完成率、平均耗时（FUNC-013，F-dashboard n3）。
+        100 条作答记录聚合查询 < 2s（PERF）。仅创建者可见（SEC-007 / BR-8）。
+      operationId: getDashboardOverview
+      tags: [dashboard]
+      x-acceptance: [FUNC-013, SEC-007]
+      parameters:
+        - $ref: '#/components/parameters/SurveyIdParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardOverview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /surveys/{id}/dashboard/questions:
+    get:
+      summary: 逐题统计
+      description: |
+        逐题统计分析：各选项占比、图表数据（FUNC-014，F-dashboard n4）。
+        仅创建者可见（SEC-007）。
+      operationId: getDashboardQuestions
+      tags: [dashboard]
+      x-acceptance: [FUNC-014, SEC-007]
+      parameters:
+        - $ref: '#/components/parameters/SurveyIdParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardQuestionsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /surveys/{id}/dashboard/insights:
+    get:
+      summary: AI 分析洞察
+      description: |
+        AI 分析洞察：异常模式、关键发现、改进建议（FUNC-015，F-dashboard n5）。
+        后端代理调用 AI API（SEC-001），AI 限流返回 429、失败返回 500（EDGE-001）。
+        仅创建者可见（SEC-007）。
+      operationId: getDashboardInsights
+      tags: [dashboard]
+      x-acceptance: [FUNC-015, SEC-001, SEC-007]
+      parameters:
+        - $ref: '#/components/parameters/SurveyIdParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardInsights'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    SurveyIdParam:
+      name: id
+      in: path
+      required: true
+      description: 问卷唯一标识
+      schema:
+        type: string
+        format: uuid
+    QuestionIdParam:
+      name: id
+      in: path
+      required: true
+      description: 题目唯一标识
+      schema:
+        type: string
+        format: uuid
+    AnswerIdParam:
+      name: id
+      in: path
+      required: true
+      description: 作答会话唯一标识
+      schema:
+        type: string
+        format: uuid
+    ConversationIdParam:
+      name: id
+      in: path
+      required: true
+      description: AI 对话会话唯一标识
+      schema:
+        type: string
+        format: uuid
+    ShareTokenParam:
+      name: shareToken
+      in: path
+      required: true
+      description: 问卷分享 token（随机不可枚举，SEC-004）
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 64
+    PageParam:
+      name: page
+      in: query
+      description: 页码（从 1 开始）
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSizeParam:
+      name: page_size
+      in: query
+      description: 每页数量
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  schemas:
+    # ---------------- 枚举 ----------------
+    SurveyStatus:
+      type: string
+      description: 问卷状态（state-machine survey）
+      enum: [draft, published, closed, deleted]
+    QuestionType:
+      type: string
+      description: 题目类型（er-diagram question.type）
+      enum: [single_choice, multiple_choice, text, rating, nps, matrix]
+    AnswerStatus:
+      type: string
+      description: 作答状态（state-machine answer）
+      enum: [in_progress, completed, abandoned, deleted]
+    AIConversationStatus:
+      type: string
+      description: AI 对话状态（state-machine ai_conversation）
+      enum: [active, completed, cancelled, deleted]
+
+    # ---------------- 实体 DTO（对照 er-diagram） ----------------
+    User:
+      type: object
+      description: 平台创建者账户（响应不含 password_hash，SEC-002）
+      required: [id, email, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: 用户唯一标识
+        email:
+          type: string
+          format: email
+          description: 邮箱（唯一，JWT 登录凭据）
+        nickname:
+          type: string
+          maxLength: 50
+          description: 昵称
+        created_at:
+          type: string
+          format: date-time
+          description: 注册时间
+
+    Survey:
+      type: object
+      description: 问卷聚合根
+      required: [id, title, status, creator_id, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: 问卷唯一标识
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 问卷标题
+        description:
+          type: string
+          maxLength: 2000
+          description: 问卷描述
+        status:
+          $ref: '#/components/schemas/SurveyStatus'
+        creator_id:
+          type: string
+          format: uuid
+          description: 创建者用户 ID
+        created_at:
+          type: string
+          format: date-time
+          description: 创建时间
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
+          description: 截止时间
+        allow_anonymous:
+          type: boolean
+          description: 是否允许匿名作答
+        settings:
+          type: object
+          additionalProperties: true
+          description: 扩展设置（JSONB，如登录要求/白名单）
+
+    SurveyWithQuestions:
+      type: object
+      description: 问卷详情（含题目集合）
+      required: [survey, questions]
+      properties:
+        survey:
+          $ref: '#/components/schemas/Survey'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Question'
+
+    Question:
+      type: object
+      description: 题目实体（归属 Survey 聚合）
+      required: [id, survey_id, type, title, sort_order]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: 题目唯一标识
+        survey_id:
+          type: string
+          format: uuid
+          description: 所属问卷 ID
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: 题目标题
+        options:
+          type: array
+          nullable: true
+          description: 选项列表（JSONB；选择/矩阵题使用）
+          items:
+            type: object
+            additionalProperties: true
+        required:
+          type: boolean
+          description: 是否必填
+        sort_order:
+          type: integer
+          minimum: 0
+          description: 排序序号
+        skip_logic:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: 跳转逻辑（JSONB，条件→目标题）
+        validation_rules:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: 校验规则（JSONB）
+
+    Answer:
+      type: object
+      description: 作答会话聚合根
+      required: [id, survey_id, status, started_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: 作答会话唯一标识
+        survey_id:
+          type: string
+          format: uuid
+          description: 所属问卷 ID
+        respondent_token:
+          type: string
+          nullable: true
+          description: 匿名作答者浏览器 token（SEC-003；匿名/登录至少其一）
+        user_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: 登录作答者用户 ID（匿名时为 null）
+        status:
+          $ref: '#/components/schemas/AnswerStatus'
+        started_at:
+          type: string
+          format: date-time
+          description: 作答开始时间
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 作答完成时间
+        ip_address:
+          type: string
+          nullable: true
+          description: 作答者 IP
+        user_agent:
+          type: string
+          nullable: true
+          description: 作答者 User-Agent
+
+    QuestionResponse:
+      type: object
+      description: 单题回答实体（归属 Answer 聚合）
+      required: [id, question_id, answer_id, value]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: 单题回答唯一标识
+        question_id:
+          type: string
+          format: uuid
+          description: 所答题目 ID
+        answer_id:
+          type: string
+          format: uuid
+          description: 所属作答会话 ID
+        value:
+          description: 答案值（JSONB，多选为数组，其余为字符串/数值/对象）
+          oneOf:
+            - type: string
+            - type: number
+            - type: boolean
+            - type: array
+              items: {}
+            - type: object
+              additionalProperties: true
+        response_time_ms:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: 作答耗时（毫秒）
+
+    AIConversation:
+      type: object
+      description: AI 对话式创建会话聚合根
+      required: [id, user_id, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: 会话唯一标识
+        user_id:
+          type: string
+          format: uuid
+          description: 归属创建者用户 ID
+        messages:
+          type: array
+          description: 对话历史（JSONB）
+          items:
+            $ref: '#/components/schemas/AIMessage'
+        generated_survey_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: 生成成功时指向的 draft 问卷 ID
+        status:
+          $ref: '#/components/schemas/AIConversationStatus'
+        created_at:
+          type: string
+          format: date-time
+          description: 创建时间
+
+    AIMessage:
+      type: object
+      description: AI 对话单条消息（存于 messages JSONB）
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant, system]
+          description: 消息角色
+        content:
+          type: string
+          description: 消息内容
+        created_at:
+          type: string
+          format: date-time
+          description: 消息时间
+
+    # ---------------- 认证请求/响应 ----------------
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: 邮箱（唯一）
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: 明文密码（后端哈希存储，SEC-002）
+        nickname:
+          type: string
+          maxLength: 50
+          description: 昵称
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          description: 邮箱
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: 密码
+
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+          description: 刷新令牌
+
+    AuthTokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, user]
+      properties:
+        access_token:
+          type: string
+          description: JWT access token（过期 ≤ 24h，SEC-002）
+        refresh_token:
+          type: string
+          description: 刷新令牌（有效期 ≤ 7 天）
+        token_type:
+          type: string
+          enum: [Bearer]
+          description: Token 类型
+        expires_in:
+          type: integer
+          maximum: 86400
+          description: access_token 有效秒数（≤ 86400 = 24h）
+        user:
+          $ref: '#/components/schemas/User'
+
+    # ---------------- 问卷请求 ----------------
+    SurveyCreate:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 问卷标题
+        description:
+          type: string
+          maxLength: 2000
+          description: 问卷描述
+        deadline:
+          type: string
+          format: date-time
+          description: 截止时间
+        allow_anonymous:
+          type: boolean
+          default: true
+          description: 是否允许匿名作答
+        settings:
+          type: object
+          additionalProperties: true
+          description: 扩展设置（JSONB）
+
+    SurveyUpdate:
+      type: object
+      description: 问卷元信息更新（字段均可选）
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 问卷标题
+        description:
+          type: string
+          maxLength: 2000
+          description: 问卷描述
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
+          description: 截止时间
+        allow_anonymous:
+          type: boolean
+          description: 是否允许匿名作答
+        settings:
+          type: object
+          additionalProperties: true
+          description: 扩展设置（JSONB）
+
+    SurveyListResponse:
+      type: object
+      required: [items, total_count, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Survey'
+        total_count:
+          type: integer
+          description: 总数量
+        page:
+          type: integer
+          description: 当前页码
+        page_size:
+          type: integer
+          description: 每页数量
+
+    SurveyPublishResponse:
+      type: object
+      description: 发布结果（含分享链接）
+      required: [survey, share_token, share_url]
+      properties:
+        survey:
+          $ref: '#/components/schemas/Survey'
+        share_token:
+          type: string
+          description: 分享 token（随机不可枚举，SEC-004）
+        share_url:
+          type: string
+          format: uri
+          description: 完整分享链接
+
+    # ---------------- 题目请求 ----------------
+    QuestionCreate:
+      type: object
+      required: [type, title]
+      properties:
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: 题目标题
+        options:
+          type: array
+          description: 选项列表（JSONB）
+          items:
+            type: object
+            additionalProperties: true
+        required:
+          type: boolean
+          default: false
+          description: 是否必填
+        sort_order:
+          type: integer
+          minimum: 0
+          description: 排序序号（省略则追加到末尾）
+        skip_logic:
+          type: object
+          additionalProperties: true
+          description: 跳转逻辑（JSONB）
+        validation_rules:
+          type: object
+          additionalProperties: true
+          description: 校验规则（JSONB）
+
+    QuestionUpdate:
+      type: object
+      description: 题目更新（字段均可选）
+      properties:
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: 题目标题
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+          description: 选项列表（JSONB）
+        required:
+          type: boolean
+          description: 是否必填
+        sort_order:
+          type: integer
+          minimum: 0
+          description: 排序序号
+        skip_logic:
+          type: object
+          additionalProperties: true
+          description: 跳转逻辑（JSONB）
+        validation_rules:
+          type: object
+          additionalProperties: true
+          description: 校验规则（JSONB）
+
+    QuestionReorderRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          description: 题目新顺序映射
+          items:
+            $ref: '#/components/schemas/QuestionReorderItem'
+
+    QuestionReorderItem:
+      type: object
+      required: [question_id, sort_order]
+      properties:
+        question_id:
+          type: string
+          format: uuid
+          description: 题目 ID
+        sort_order:
+          type: integer
+          minimum: 0
+          description: 新排序序号
+
+    # ---------------- AI 对话请求 ----------------
+    AIConversationCreate:
+      type: object
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: 创建者对问卷需求的初始描述（AI 据此反问澄清，FUNC-002）
+
+    # ---------------- 作答（公开/匿名）请求 ----------------
+    PublicSurvey:
+      type: object
+      description: 公开问卷视图（作答者可见，不含创建者敏感信息）
+      required: [id, title, status, allow_anonymous, questions]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: 问卷 ID
+        title:
+          type: string
+          description: 问卷标题
+        description:
+          type: string
+          description: 问卷描述
+        status:
+          $ref: '#/components/schemas/SurveyStatus'
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
+          description: 截止时间
+        allow_anonymous:
+          type: boolean
+          description: 是否允许匿名作答
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Question'
+
+    AnswerCreate:
+      type: object
+      description: 开始作答（匿名 respondent_token 或登录 user 至少其一，BR-4）
+      required: [share_token]
+      properties:
+        share_token:
+          type: string
+          description: 问卷分享 token
+        respondent_token:
+          type: string
+          maxLength: 128
+          description: 匿名作答者浏览器 token（匿名作答必填，SEC-003）
+
+    QuestionResponseSubmit:
+      type: object
+      required: [question_id, value]
+      properties:
+        question_id:
+          type: string
+          format: uuid
+          description: 所答题目 ID
+        value:
+          description: 答案值（JSONB，多选为数组）
+          oneOf:
+            - type: string
+            - type: number
+            - type: boolean
+            - type: array
+              items: {}
+            - type: object
+              additionalProperties: true
+        response_time_ms:
+          type: integer
+          minimum: 0
+          description: 作答耗时（毫秒）
+
+    # ---------------- 数据看板响应 ----------------
+    DashboardOverview:
+      type: object
+      description: 回收概览（FUNC-013）
+      required: [total_responses, completed_count, completion_rate, avg_duration_ms]
+      properties:
+        total_responses:
+          type: integer
+          description: 回收数（含未完成）
+        completed_count:
+          type: integer
+          description: 已完成作答数
+        abandoned_count:
+          type: integer
+          description: 放弃作答数
+        completion_rate:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: 完成率（0~1）
+        avg_duration_ms:
+          type: integer
+          minimum: 0
+          description: 平均作答耗时（毫秒）
+
+    DashboardQuestionsResponse:
+      type: object
+      description: 逐题统计（FUNC-014）
+      required: [questions]
+      properties:
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardQuestionStat'
+
+    DashboardQuestionStat:
+      type: object
+      required: [question_id, type, title, response_count]
+      properties:
+        question_id:
+          type: string
+          format: uuid
+          description: 题目 ID
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        title:
+          type: string
+          description: 题目标题
+        response_count:
+          type: integer
+          description: 该题回答数
+        option_distribution:
+          type: array
+          description: 各选项占比（选择/评分题）
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+                description: 选项标签
+              count:
+                type: integer
+                description: 选择次数
+              percentage:
+                type: number
+                format: float
+                description: 占比（0~1）
+        text_samples:
+          type: array
+          description: 文本题样本回答
+          items:
+            type: string
+
+    DashboardInsights:
+      type: object
+      description: AI 分析洞察（FUNC-015，后端代理 AI，SEC-001）
+      required: [survey_id, generated_at]
+      properties:
+        survey_id:
+          type: string
+          format: uuid
+          description: 问卷 ID
+        generated_at:
+          type: string
+          format: date-time
+          description: 洞察生成时间
+        anomalies:
+          type: array
+          description: 异常模式
+          items:
+            type: string
+        key_findings:
+          type: array
+          description: 关键发现
+          items:
+            type: string
+        suggestions:
+          type: array
+          description: 改进建议
+          items:
+            type: string
+
+    # ---------------- WebSocket 消息（文档用） ----------------
+    WSAIClientMessage:
+      type: object
+      description: AI 对话通道客户端消息
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [auth, user_message, confirm, cancel]
+          description: 消息类型
+        token:
+          type: string
+          description: JWT（type=auth 时）
+        content:
+          type: string
+          description: 用户文本（type=user_message 时）
+
+    WSAIServerMessage:
+      type: object
+      description: AI 对话通道服务端消息
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [clarify, token, survey_generated, error]
+          description: 消息类型
+        content:
+          type: string
+          description: 文本片段/澄清问题
+        generated_survey_id:
+          type: string
+          format: uuid
+          description: 生成的 draft 问卷 ID（type=survey_generated 时）
+        survey:
+          $ref: '#/components/schemas/SurveyWithQuestions'
+        code:
+          type: integer
+          description: 错误码（type=error 时）
+        message:
+          type: string
+          description: 错误消息（type=error 时）
+
+    WSAnswerClientMessage:
+      type: object
+      description: 对话式作答通道客户端消息
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [start, answer, skip, interrupt, submit, abandon]
+          description: 消息类型
+        respondent_token:
+          type: string
+          description: 匿名作答者浏览器 token（type=start 时，用于重连恢复）
+        token:
+          type: string
+          description: JWT（登录作答者可选）
+        question_id:
+          type: string
+          format: uuid
+          description: 题目 ID（type=answer/skip 时）
+        value:
+          description: 答案值（JSONB，type=answer 时）
+        response_time_ms:
+          type: integer
+          minimum: 0
+          description: 作答耗时（type=answer 时）
+
+    WSAnswerServerMessage:
+      type: object
+      description: 对话式作答通道服务端消息
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [question, resume, completed, error]
+          description: 消息类型
+        question:
+          $ref: '#/components/schemas/Question'
+        answered:
+          type: array
+          description: 重连时返回已答进度（type=resume 时，EDGE-002/004）
+          items:
+            $ref: '#/components/schemas/QuestionResponse'
+        answer_id:
+          type: string
+          format: uuid
+          description: 作答会话 ID
+        code:
+          type: integer
+          description: 错误码（type=error 时）
+        message:
+          type: string
+          description: 错误消息（type=error 时）
+
+    # ---------------- 错误响应 ----------------
+    ErrorResponse:
+      type: object
+      description: 统一错误响应（decision.md 决策 11）
+      required: [code, message]
+      properties:
+        code:
+          type: integer
+          description: 业务/HTTP 错误码
+        message:
+          type: string
+          description: 错误消息
+        detail:
+          type: string
+          description: 错误详情（可选）
+
+    ValidationErrorResponse:
+      type: object
+      description: 请求校验失败响应（FastAPI/Pydantic 422）
+      required: [code, message, errors]
+      properties:
+        code:
+          type: integer
+          description: 错误码（422）
+        message:
+          type: string
+          description: 错误消息
+        errors:
+          type: array
+          description: 字段级校验错误列表
+          items:
+            $ref: '#/components/schemas/ValidationErrorItem'
+
+    ValidationErrorItem:
+      type: object
+      properties:
+        field:
+          type: string
+          description: 错误字段路径
+        message:
+          type: string
+          description: 错误消息
+
+  responses:
+    Unauthorized:
+      description: 未认证或 JWT 过期/无效（401）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: 无权访问该资源（403，SEC-007 tenant 隔离）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: 资源不存在（404）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: 请求参数校验失败（422）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorResponse'
+    RateLimited:
+      description: AI API 限流（429）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: 服务器内部错误（500）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        创建者 JWT 认证。access_token 过期 ≤ 24h（SEC-002）。
+        作答类端点（/s/{shareToken}、/ws/answer/{shareToken}、/answers*）匿名可访问，
+        登录作答者可选携带以关联 user_id（FUNC-012）。

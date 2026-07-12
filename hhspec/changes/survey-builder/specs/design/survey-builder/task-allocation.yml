@@ -1,0 +1,142 @@
+# task-allocation.yml — L3 实现单元划分
+# 变更：survey-builder（AI 原生问卷平台 survey-platform）
+# 生成：l2_design_coordinator（供 L3 Coordinator 分派 Implementer）
+# 依据：activation-matrix.l3_activation（implementer.backend=true / frontend=true）
+
+version: "1.0"
+change_name: survey-builder
+domain_code: survey
+generated_at: "2026-07-11"
+bootstrap_mode: true
+
+# 实现单元划分策略：按 backend / frontend 拆单元（full-stack），后端内按子域分子任务
+# L3 Implementer 端到端负责单元，不按语言细拆
+allocation_strategy: "2 单元（后端 + 前端），后端按 3 子域组织子任务，前端按 6 页面组织子任务"
+
+specs_inputs:      # 各单元统一 specs 输入
+  shared_contracts: "specs/design/survey-builder/shared-contracts.yml"
+  api_detail: "specs/design/survey-builder/api-detail.md"
+  data_detail: "specs/design/survey-builder/data-detail.md"
+  frontend_detail: "specs/design/survey-builder/frontend-detail.md"
+  openapi: "specs/architecture/api-contracts/survey-builder-api.openapi.yml"
+  acceptance: "hhspec/changes/survey-builder/acceptance-baseline.md"
+
+modules:
+  # ================= 后端实现单元 =================
+  - module: backend
+    unit_id: U-BE
+    implementer_role: l3_implementer
+    tech_stack: "Python FastAPI + SQLAlchemy + PostgreSQL/JSONB + Redis + Alembic"
+    endpoint_count: 25
+    entity_count: 6
+    primary_specs: [api_detail, data_detail, shared_contracts, openapi]
+    tasks:
+      - task_id: T-BE-00
+        name: "基础设施与横切"
+        desc: "Alembic 初始迁移建 6 表 + IDX-001~016；JWT 鉴权中间件(§0.1)；tenant 过滤(§0.2)；SecurityHeadersMiddleware CSP(§0.3/SUG-04)；AI 限流 Redis(§0.4)；全局异常处理器→ErrorResponse/ValidationErrorResponse(§0.7)"
+        refs: ["data-detail §8/§5", "api-detail §0"]
+        acceptance: [SEC-002, SEC-006, SEC-007, EDGE-001]
+      - task_id: T-BE-01
+        name: "认证子域(User)"
+        desc: "E01 register / E02 login / E03 refresh；密码哈希；JWT 签发(≤24h/≤7d)；防枚举登录"
+        endpoints: [registerUser, loginUser, refreshToken]
+        refs: ["api-detail E01~E03", "data-detail RM-001~003/MAP-001~003/IDX-002"]
+        acceptance: [SEC-002]
+      - task_id: T-BE-02
+        name: "问卷管理子域(SM)-问卷与题目 CRUD"
+        desc: "E07~E17 问卷 CRUD + 状态流转(publish/close/delete) + 题目 CRUD/reorder；发布 guard(TX-003)；软删除(TX-005)；编辑聚合保存(TX-002)"
+        endpoints: [listSurveys, createSurvey, getSurvey, updateSurvey, deleteSurvey, publishSurvey, closeSurvey, addQuestion, reorderQuestions, updateQuestion, deleteQuestion]
+        refs: ["api-detail E07~E17", "data-detail RM-010~037/TX-002/003/005/CV-001~003"]
+        acceptance: [FUNC-003, FUNC-004, FUNC-005, FUNC-006, FUNC-007, EDGE-003, EDGE-008, EDGE-010, SEC-004, SEC-007]
+      - task_id: T-BE-03
+        name: "问卷管理子域(SM)-AI 对话创建"
+        desc: "E04 createAIConversation / E06 cancel / §WS-A AI 对话 WebSocket 通道；AI 代理调用(SEC-001)；流式生成；反问澄清；confirm 落库(TX-001)；flagged 敏感过滤(SUG-05/CV-005)；cancel 保留 messages(EDGE-009)"
+        endpoints: [createAIConversation, connectAIConversationWs, cancelAIConversation]
+        refs: ["api-detail E04~E06/§WS-A", "data-detail RM-060~065/TX-001/CV-005"]
+        acceptance: [FUNC-001, FUNC-002, EDGE-001, EDGE-006, EDGE-009]
+      - task_id: T-BE-04
+        name: "作答引擎子域(AE)"
+        desc: "E18 getByShareToken / E19 createAnswer / E20 record_response / E21 submit / §WS-B 作答 WebSocket；单一提交入口(SUG-02)；行锁(TX-004/EDGE-005)；断线重连恢复(DC-6/EDGE-002/004)；关闭拒答(EDGE-007)；abandon(FUNC-010)；多态 value 校验(CV-004/SUG-01)"
+        endpoints: [getSurveyByShareToken, createAnswer, submitQuestionResponse, submitAnswer, connectAnswerWs]
+        refs: ["api-detail E18~E22/§WS-B", "data-detail RM-040~052/TX-004/006/007/CV-004/IDX-011/013"]
+        acceptance: [FUNC-008, FUNC-009, FUNC-010, FUNC-011, FUNC-012, EDGE-002, EDGE-004, EDGE-005, EDGE-007, SEC-003]
+      - task_id: T-BE-05
+        name: "数据分析子域(AN)"
+        desc: "E23 overview / E24 questions / E25 insights；聚合查询(RM-044/053)；JSONB 展开统计；AI 洞察代理(SEC-001)；AI 降级(overview/questions 纯 SQL 不依赖 AI)"
+        endpoints: [getDashboardOverview, getDashboardQuestions, getDashboardInsights]
+        refs: ["api-detail E23~E25", "data-detail RM-044/045/053/054/MAP-020~022/IDX-010"]
+        acceptance: [FUNC-013, FUNC-014, FUNC-015, EDGE-001, SEC-007]
+    dependencies: []   # 后端为核心，无外部单元依赖
+    sub_task_order: "T-BE-00 → T-BE-01 → T-BE-02 → T-BE-03 → T-BE-04 → T-BE-05（子域间数据依赖 AN→AE→SM，实现先 SM）"
+
+  # ================= 前端实现单元 =================
+  - module: frontend
+    unit_id: U-FE
+    implementer_role: l3_implementer
+    tech_stack: "Vue 3 + Vite + Pinia + Vue Router + Tailwind + axios + 原生 WebSocket"
+    page_count: 6
+    primary_specs: [frontend_detail, shared_contracts, openapi]
+    prototype_gap: true   # 无问卷平台原型，契约驱动正向构建（frontend-detail §0）
+    tasks:
+      - task_id: T-FE-00
+        name: "工程骨架与全局基础"
+        desc: "目录结构(F.1)；axios 单例+拦截器(专章C 6类码)；useWebSocket 基座(A.1)；router 6路由+守卫(requiresAuth/guestOnly/public)；全局共享组件 COMP-001~008；CSP meta 兜底(D.1)"
+        refs: ["frontend-detail §1.4/专章C/A.1/F"]
+        acceptance: [SEC-006, EDGE-003]
+      - task_id: T-FE-01
+        name: "登录/注册页 + useAuthStore"
+        desc: "PAGE-001；STORE-001；FORM-001/002；register/login/refresh；JWT 持久化+hydrate"
+        pages: [PAGE-001]
+        refs: ["frontend-detail PAGE-001/STORE-001"]
+        acceptance: [SEC-002]
+      - task_id: T-FE-02
+        name: "问卷列表工作台 + useSurveyStore"
+        desc: "PAGE-002；STORE-002；FORM-003/004；列表分页/搜索/状态筛选；空白创建/删除/发布/关闭"
+        pages: [PAGE-002]
+        refs: ["frontend-detail PAGE-002/STORE-002"]
+        acceptance: [SEC-007]
+      - task_id: T-FE-03
+        name: "AI 对话创建页 + useAICreateStore + useAIChannel"
+        desc: "PAGE-003；STORE-003；FORM-005；WS AI 通道(A.2)；流式逐字渲染(首字<3s)；clarify/token/survey_generated 处理；取消/重试保留 draftInput(EDGE-001/009)"
+        pages: [PAGE-003]
+        refs: ["frontend-detail PAGE-003/STORE-003/A.2"]
+        acceptance: [FUNC-001, FUNC-002, EDGE-001, EDGE-009]
+      - task_id: T-FE-04
+        name: "问卷编辑器 + useEditorStore"
+        desc: "PAGE-004；STORE-004；FORM-006/007/008；题目 CRUD；vuedraggable 拖拽排序；内联编辑；实时预览；dirty 脏状态检测(EDGE-003)；发布/关闭；审核徽标(SUG-05 展示)"
+        pages: [PAGE-004]
+        refs: ["frontend-detail PAGE-004/STORE-004"]
+        acceptance: [FUNC-003, FUNC-004, FUNC-005, FUNC-006, EDGE-003, EDGE-010]
+      - task_id: T-FE-05
+        name: "对话式作答页 + useAnswerStore + useAnswerChannel"
+        desc: "PAGE-005；STORE-005；FORM-009；聊天气泡 UI；WS 作答通道(A.3)；start/answer/skip/interrupt/submit/abandon；断线重连(localStorage respondent_token, EDGE-002/004)；REST 兜底；按题型作答输入"
+        pages: [PAGE-005]
+        refs: ["frontend-detail PAGE-005/STORE-005/A.3"]
+        acceptance: [FUNC-008, FUNC-009, FUNC-010, FUNC-011, FUNC-012, EDGE-002, EDGE-004, EDGE-007]
+      - task_id: T-FE-06
+        name: "数据看板 + useDashboardStore"
+        desc: "PAGE-006；STORE-006；三 tab(overview/questions/insights)；ECharts 图表；分区懒加载(<2s)；AI 洞察占位降级"
+        pages: [PAGE-006]
+        refs: ["frontend-detail PAGE-006/STORE-006"]
+        acceptance: [FUNC-013, FUNC-014, FUNC-015]
+    dependencies:
+      - depends_on: U-BE
+        reason: "前端调用后端 25 端点；集成阶段需后端可用（或 mock→真实 API 对接，frontend-detail F.3）"
+    sub_task_order: "T-FE-00 → T-FE-01 → (T-FE-02/03/04/05/06 可并行)"
+
+# ---------------- 集成检查点（L3 Integration Checker，N>1）----------------
+integration_checkpoints:
+  - point: "前后端字段命名 snake_case 透传一致（shared-contracts.field_transport）"
+  - point: "25 端点请求/响应体与 OpenAPI schema 一致"
+  - point: "WebSocket 两通道消息类型收发一致（shared-contracts.websocket_contract）"
+  - point: "错误响应形态与前端拦截器 6 类码处理一致"
+  - point: "单一提交入口(SUG-02)：前端 WS/REST 提交均触发后端行锁守卫"
+  - point: "作答通道 respondent_token 重连恢复端到端打通"
+
+# ---------------- L3 交接说明 ----------------
+handoff_notes:
+  - "test_engineer 未激活（activation-matrix l3_activation.test_engineer=false），本次不产出测试代码单元；测试由 L4 validator 按 acceptance 验收"
+  - "error_designer 未激活：错误码映射已内嵌 api-detail 各端点第四部分（沿用 HTTP 码体系，决策 11），无独立 error-mapping.yml"
+  - "spec_compliance_reviewer/performance_reviewer 未激活；security_reviewer/architectural_reviewer/functional_reviewer/code_reviewer 激活"
+  - "前端原型 GAP：L4 UI 验收无原型基线，按 acceptance-baseline UI 约束（聊天气泡/Notion级交互/移动端响应式）验收"
+  - "唯一持久化补充 survey.share_token 已在 data-detail 标注来源，非发明字段"

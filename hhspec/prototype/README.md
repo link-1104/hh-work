@@ -1,83 +1,75 @@
-# Design Token Hub — 原型
+# Survey Builder 原型
 
 ## 概述
-医疗 AI 产品线 UI 设计规范统一平台。定义、预览、导出设计风格方案，让 10-20 条产品线保持 UI 一致性。
+AI 原生问卷平台，对标问卷星做差异化创新。极简体验 + AI 全链路（生成→作答→分析→决策）。
 
 ## 预览
-
 启动方式（任选其一）：
-
-1. **推荐**：`./scripts/prototype.sh`（一键启动，自动安装依赖）
+1. `./scripts/prototype.sh`（推荐，一键启动）
 2. `pnpm run prototype:dev`（项目根 package.json 脚本）
 3. `cd hhspec/prototype && pnpm dev`（手动方式）
 
 访问地址：**http://localhost:5173**
 
-修改 `.vue` 文件后浏览器自动刷新，无需重新运行。
-
 ## 技术栈
-
 - 原型实现：pnpm + Vue 3 + Vite + Tailwind CSS + Headless UI
-- 预览方式：`pnpm dev` 热更新
-- UI 风格：runda-default（极简质感，墨黑灰阶 + 深青品牌色）
+- 预览方式：`pnpm dev` 热更新，修改 `.vue` 文件后浏览器自动刷新
+- 目标生产框架：Vue 3 + Vite + Tailwind CSS（前端） + Python FastAPI（后端）
+- UI 风格：Runda Default（企业级极简质感，墨黑灰阶 + 深青点缀）
 
 ## 功能范围
 
-### Must Have
-| 编号 | 功能 | 说明 |
-|------|------|------|
-| F-001 | 风格列表浏览 | 首页风格卡片网格 + 全部风格表格 |
-| F-002 | 风格详情查看 | 颜色色板 / 字体层级 / 间距尺度 Tab 切换 |
-| F-003 | 组件实时预览 | 按钮变体/尺寸切换，输入框状态切换，数据表格 |
-| F-004 | 页面模板预览 | 列表/详情/表单/仪表盘四种模板线框图 |
-| F-005 | 风格对比 | 左右分栏对比两套风格的颜色和按钮效果 |
-| F-006 | 创建/编辑风格 | 色板编辑器 + 实时预览，HEX 格式校验 |
-| F-007 | 风格审核 | 待审核列表 + 预览弹窗 + 通过/退回 |
-| F-008 | Token 导出 | CSS Variables 代码块展示 + 复制 |
-
-### Should Have（本次纳入）
-- F-009：风格弃用管理
-- F-010：颜色格式校验
-- F-011：空态引导
+### Must Have（本次原型）
+| 编号 | 功能 | 对应页面 |
+|------|------|----------|
+| F-001 | JWT 用户认证 | Login |
+| F-002 | 问卷列表（搜索+筛选） | SurveyList |
+| F-003 | AI 对话创建问卷 | AICreate |
+| F-004 | 题目增删改 | SurveyEditor |
+| F-005 | 六种题目类型 | SurveyEditor |
+| F-006 | 题目必填设置 | SurveyEditor |
+| F-007 | 问卷发布 | SurveyEditor |
+| F-008 | 问卷关闭 | SurveyEditor |
+| F-009 | 问卷软删除 | SurveyEditor |
+| F-010 | 分享链接安全 | SurveyEditor |
+| F-011 | 聊天气泡式逐题作答 | AnswerChat |
+| F-012 | 作答打断/跳过 | AnswerChat |
+| F-013 | 作答提交 | AnswerChat |
+| F-014 | 匿名作答恢复 | AnswerChat |
+| F-015 | 回收概览 | Dashboard |
+| F-016 | 逐题统计分析 | Dashboard |
+| F-017 | AI 分析洞察 | Dashboard |
 
 ## 页面清单
 
-| 页面 | 组件 | 类型 | 路由 | 包含功能 |
+| 页面 | 组件 | 路由 | 类型 | 包含功能 |
 |------|------|------|------|----------|
-| 风格列表 | StyleList.vue | 列表页 | `/` | F-001, F-011 |
-| 风格详情 | StyleDetail.vue | 详情页 | `/style/:id` | F-002~F-004, F-008 |
-| 风格对比 | StyleCompare.vue | 对比页 | `/compare` | F-005 |
-| 风格编辑 | StyleEditor.vue | 表单页 | `/editor/:id?` | F-006, F-010 |
-| 审核工作台 | ReviewDashboard.vue | 列表页 | `/review` | F-007, F-009 |
+| 登录页 | Login.vue | /login | 表单页 | F-001 |
+| 问卷列表 | SurveyList.vue | /surveys | 列表页 | F-002 |
+| AI 对话创建 | AICreate.vue | /create | 对话页 | F-003 |
+| 问卷编辑器 | SurveyEditor.vue | /survey/:id/edit | 编辑器 | F-004~010 |
+| 对话式作答 | AnswerChat.vue | /s/:shareToken | 对话页 | F-011~014 |
+| 数据回收看板 | Dashboard.vue | /survey/:id/dashboard | 仪表盘 | F-015~017 |
 
 ## 页面流转
-
 ```
-[风格列表 /] — 点击卡片 → [风格详情 /style/:id]
-    │                            ├── Tab 颜色规范 → 色板 + CSS Variables
-    │                            ├── Tab 字体规范 → 字号层级表
-    │                            ├── Tab 间距规范 → 间距尺度表
-    │                            ├── Tab 组件预览 → 按钮/输入框/表格
-    │                            └── Tab 页面模板 → 列表/详情/表单/仪表盘
-    │
-    ├── 对比按钮 → [风格对比 /compare]（左右分栏）
-    ├── 编辑按钮 → [风格编辑 /editor/:id]（色板编辑器 + 实时预览）
-    └── 顶部导航 → [审核工作台 /review]（待审核列表 + 预览弹窗）
+[Login] → [SurveyList] → [AICreate] → [SurveyEditor] → 发布
+                                  ↓                        ↓
+                            [SurveyList]              [Dashboard]
+                                  ↓
+                            [AnswerChat] ← 分享链接独立访问
 ```
 
 ## 设计决策
 
 | 决策 | 选择 | 理由 |
 |------|------|------|
-| 布局 | 顶部导航 + 主内容区 | 5 个页面，无侧边栏需求 |
-| 技术栈 | Vue 3 + Vite + Tailwind CSS | 与产品线一致，产出可直接复用 |
-| 设计风格 | runda-default | 医疗数据平台默认风格，受众匹配 |
-| 数据方案 | 内联 Mock 数据 | 纯前端静态站点，无后端 |
-| 组件预览 | 控制面板切换 | 无需真正渲染组件库，参数化展示即可 |
+| 设计风格 | Runda Default | 极简质感，企业级数据平台风格，与 AI 问卷平台气质匹配 |
+| 导航模式 | 顶部导航栏 | 创建者端两个核心入口（问卷列表、AI创建），简洁清晰 |
+| 作答界面 | 全屏对话式 | ChatGPT 风格气泡，无传统导航，最大化作答沉浸感 |
+| 编辑器模式 | 内联编辑 | Notion 风格，点击即编辑，拖拽排序 |
 
 ## 下一步
-
 - 继续细化原型 → 再次运行 `/pd:prototype`
-- 转为需求文档 → 运行 `/pd:explore`
-- 开始后端开发 → 运行 `pd:apply`
+- 推进实施 → 运行 `/pd:apply`
 - 查看功能详情 → 阅读 [feature-map.md](feature-map.md)

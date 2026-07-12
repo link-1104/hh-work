@@ -1,36 +1,55 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory } from 'vue-router'
 
 const routes = [
   {
     path: '/',
-    name: 'StyleList',
-    component: () => import('../views/StyleList.vue'),
+    redirect: '/surveys'
   },
   {
-    path: '/style/:id',
-    name: 'StyleDetail',
-    component: () => import('../views/StyleDetail.vue'),
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/views/Login.vue'),
+    meta: { title: '登录' }
   },
   {
-    path: '/compare',
-    name: 'StyleCompare',
-    component: () => import('../views/StyleCompare.vue'),
+    path: '/surveys',
+    name: 'SurveyList',
+    component: () => import('@/views/SurveyList.vue'),
+    meta: { title: '我的问卷' }
   },
   {
-    path: '/editor/:id?',
-    name: 'StyleEditor',
-    component: () => import('../views/StyleEditor.vue'),
+    path: '/create',
+    name: 'AICreate',
+    component: () => import('@/views/AICreate.vue'),
+    meta: { title: 'AI 创建问卷' }
   },
   {
-    path: '/review',
-    name: 'ReviewDashboard',
-    component: () => import('../views/ReviewDashboard.vue'),
+    path: '/survey/:id/edit',
+    name: 'SurveyEditor',
+    component: () => import('@/views/SurveyEditor.vue'),
+    meta: { title: '问卷编辑器' }
   },
+  {
+    path: '/survey/:id/dashboard',
+    name: 'Dashboard',
+    component: () => import('@/views/Dashboard.vue'),
+    meta: { title: '数据回收看板' }
+  },
+  {
+    path: '/s/:shareToken',
+    name: 'AnswerChat',
+    component: () => import('@/views/AnswerChat.vue'),
+    meta: { title: '问卷作答' }
+  }
 ]
 
 const router = createRouter({
-  history: createWebHistory(),
-  routes,
+  history: createWebHashHistory(),
+  routes
+})
+
+router.beforeEach((to) => {
+  document.title = `${to.meta.title || 'Survey Builder'} — Survey Builder`
 })
 
 export default router

@@ -1,0 +1,222 @@
+# conflict-report.yml — 跨专家冲突检测报告
+# 变更：survey-builder（AI 原生问卷平台 survey-platform）
+# 生成：l2_design_coordinator Phase 5（汇总与冲突检测）
+# 检测维度：CFL-01~18（CFL-14~18 仅 UI 需求执行）
+# 参与专家：Designer-Backend(api+data) / Designer-Frontend
+
+version: "1.0"
+change_name: survey-builder
+generated_at: "2026-07-11"
+designers_involved: [backend_designer_api, backend_designer_data, frontend_designer]
+
+summary:
+  total_dimensions_checked: 18
+  blocking: 0
+  gap: 0
+  compatible_resolved: 3
+  info: 3
+  verdict: PASS       # 无 BLOCKING 冲突，可进入交付
+
+# ---------------- 逐维度检测结果 ----------------
+conflict_dimensions:
+  - id: CFL-01
+    name: 端点契约一致性
+    scope: api ↔ frontend
+    result: COMPATIBLE
+    evidence:
+      api: "api-detail E01~E25 operationId 与 OpenAPI 一一对应（§5 一致性验证）"
+      frontend: "frontend-detail 专章 B 25 端点映射表（23 REST + 2 WS），operationId/Method/Path 全对齐"
+    resolution: "路径/方法/operationId 完全一致，无冲突"
+
+  - id: CFL-02
+    name: 类型一致性
+    scope: api ↔ data ↔ frontend
+    result: COMPATIBLE
+    evidence:
+      data: "data-detail §2 列类型遵循 shared-contracts type_mapping（UUID/TIMESTAMPTZ/JSONB/VARCHAR+CHECK）"
+      api: "api-detail 出入参字段引用 OpenAPI schema 约束"
+      frontend: "frontend-detail type_mapping DateTime→dayjs，JSONB→object"
+    resolution: "三方类型经 shared-contracts type_mapping 统一，一致"
+
+  - id: CFL-03
+    name: 字段命名一致性
+    scope: api ↔ data ↔ frontend
+    result: COMPATIBLE
+    evidence:
+      contract: "shared-contracts.field_transport.policy：API 契约一律 snake_case，前端透传不转换"
+      data: "data-detail 列名 snake_case（creator_id/share_token/respondent_token/response_time_ms）"
+      frontend: "frontend-detail 专章 C 拦截器明确'字段透传 snake_case，不做转换层'"
+    resolution: "前后端字段命名策略统一为 snake_case 透传，无 camelCase↔snake_case 映射分歧"
+
+  - id: CFL-04
+    name: 错误码一致性
+    scope: api ↔ frontend
+    result: COMPATIBLE
+    evidence:
+      api: "api-detail §0.7/§3 SEC 矩阵，错误码 ∈ HttpErrorCodes(401/403/404/422/429/500)，业务 422 引用 business_422_discriminator"
+      frontend: "frontend-detail 专章 C 6 类码全覆盖 + business_422 四分支(empty_publish/unsaved_publish/closed_submit/missing_respondent)"
+    resolution: "错误码体系与业务 422 判别子完全对齐"
+
+  - id: CFL-05
+    name: WebSocket 消息契约一致性
+    scope: api ↔ frontend
+    result: COMPATIBLE
+    evidence:
+      api: "api-detail §WS-A/§WS-B client/server 消息类型（AI: auth/user_message/confirm/cancel↔clarify/token/survey_generated/error；作答: start/answer/skip/interrupt/submit/abandon↔question/resume/completed/error）"
+      frontend: "frontend-detail A.2/A.3 消息类型逐一对齐 shared-contracts.websocket_contract"
+    resolution: "两通道 8+8 消息类型前后端一致；断线重连 reconnect_key=respondent_token 一致"
+
+  - id: CFL-06
+    name: 单一提交入口一致性（SUG-02）
+    scope: api ↔ data ↔ frontend
+    result: COMPATIBLE
+    evidence:
+      api: "api-detail E20/E21 与 §WS-B answer/submit 复用 AnswerService.record_response()/submit()"
+      data: "data-detail RM-050 UPSERT + IDX-013 复合唯一保证幂等；TX-004 行锁"
+      frontend: "frontend-detail STORE-005 REST 兜底 + WS 主路径，均指向 single_submit_entry"
+    resolution: "REST/WS 双通道复用同一 Service 提交逻辑，行锁守卫一致"
+
+  - id: CFL-07
+    name: 状态机流转一致性
+    scope: api ↔ data ↔ frontend
+    result: COMPATIBLE
+    evidence:
+      api: "api-detail 状态守卫（survey draft→published→closed→deleted；answer in_progress→completed/abandoned）"
+      data: "data-detail CHECK 约束枚举值与 state-machine.yml 一致"
+      frontend: "frontend-detail 状态枚举中文标签与 shared-contracts.enums 一致"
+    resolution: "3 个状态机流转前后端数据层三方一致"
+
+  - id: CFL-08
+    name: tenant 隔离一致性（SEC-007）
+    scope: api ↔ data ↔ frontend
+    result: COMPATIBLE
+    evidence:
+      api: "api-detail §0.2 tenant 过滤 + MAP-008 公开视图字段过滤"
+      data: "data-detail RM-012/RM-062 带 creator_id/user_id 过滤；404 vs 403 区分（RM-011 原始查询）"
+      frontend: "frontend-detail D.3 前端正确处理 403/404，不做越权判断"
+    resolution: "tenant 隔离契约(shared-contracts.tenant_isolation)三方遵循一致"
+
+  - id: CFL-09
+    name: JSONB 多态字段一致性（SUG-01）
+    scope: api ↔ data
+    result: COMPATIBLE
+    evidence:
+      api: "api-detail V-053 按 question.type 分派校验 value"
+      data: "data-detail CV-004 多态 oneOf 校验（multiple_choice→array/single_choice→标量/rating-nps→number）"
+    resolution: "question_response.value 多态校验策略 API 层与 Service 层一致"
+
+  - id: CFL-10
+    name: 安全响应头一致性（SUG-04）
+    scope: api ↔ frontend
+    result: COMPATIBLE
+    evidence:
+      api: "api-detail §0.3 SecurityHeadersMiddleware 注入 shared-contracts.security_headers 全部头"
+      frontend: "frontend-detail D.1 index.html meta 兜底 + 声明后端中间件为主，CSP connect-src 含 wss:"
+    resolution: "CSP 主责后端、前端兜底，职责划分清晰无冲突"
+
+  - id: CFL-11
+    name: flagged 审核标记约定一致性（SUG-05）
+    scope: api ↔ data ↔ frontend
+    result: COMPATIBLE
+    evidence:
+      data: "data-detail CV-003 validation_rules._moderation + CV-005 messages[].flagged（JSONB 约定，不新增列）"
+      api: "api-detail §WS-A flagged 标记 + E09/E16 _moderation 保留（MAP-012）"
+      frontend: "frontend-detail 编辑器展示审核徽标"
+    resolution: "flagged 存于 JSONB 约定字段，三方一致，未新增实体/列"
+
+  - id: CFL-12
+    name: 事务边界与数据流一致性
+    scope: data ↔ api
+    result: COMPATIBLE
+    evidence:
+      data: "data-detail TX-001~007 对照 data-flow DC-1~7"
+      api: "api-detail STEP 引用 TX 编号（E12→TX-003/E21→TX-004/§WS-A confirm→TX-001）"
+    resolution: "7 个事务边界 API STEP 与 data 层一一对应"
+
+  - id: CFL-13
+    name: Repository 方法引用完整性
+    scope: api ↔ data
+    result: COMPATIBLE
+    evidence:
+      api: "api-detail STEP 引用 RM-001~065"
+      data: "data-detail §9 验证'api-detail STEP 引用的 RM 方法均已定义'"
+    resolution: "所有 API STEP 引用的 RM 方法在 data-detail 中均有定义，无悬空引用"
+
+  # ---- UI 需求维度（CFL-14~18）----
+  - id: CFL-14
+    name: 组件与页面覆盖一致性
+    scope: frontend ↔ acceptance
+    result: COMPATIBLE
+    evidence:
+      frontend: "frontend-detail PAGE-001~006 覆盖 acceptance 4 核心页 + 认证/列表；COMP 树完整"
+    resolution: "6 页面覆盖 acceptance-baseline 页面清单 + decision 8 的 4 核心页"
+
+  - id: CFL-15
+    name: 前端 API 调用与契约一致性
+    scope: frontend ↔ api
+    result: COMPATIBLE
+    evidence:
+      frontend: "frontend-detail 专章 B 25 端点映射，store action → operationId"
+    resolution: "25 端点前端消费全覆盖，无发明端点"
+
+  - id: CFL-16
+    name: 前端校验规则与 OpenAPI 一致性
+    scope: frontend ↔ api
+    result: COMPATIBLE
+    evidence:
+      frontend: "frontend-detail FORM 校验：email 格式/password 8-128/survey title 1-200/question title 1-500/prompt 1-4000"
+      api: "api-detail V-NNN 入参验证同约束"
+    resolution: "前端表单校验与后端 Pydantic 校验规则一致（双端校验）"
+
+  - id: CFL-17
+    name: 状态枚举中文标签一致性
+    scope: frontend ↔ contract
+    result: COMPATIBLE
+    evidence:
+      frontend: "frontend-detail 状态枚举展示映射与 shared-contracts.enums 一致"
+    resolution: "SurveyStatus/AnswerStatus 枚举值一致，中文标签映射由前端定义"
+
+  - id: CFL-18
+    name: WebSocket 断线重连前后端语义一致性
+    scope: frontend ↔ api
+    result: COMPATIBLE
+    evidence:
+      api: "api-detail §WS-B start→resume 按 respondent_token 恢复（RM-042+RM-051）"
+      frontend: "frontend-detail A.3 localStorage respondent_token 重连恢复（EDGE-002/004）"
+    resolution: "作答通道重连键与恢复语义前后端一致；AI 通道无自动恢复语义一致"
+
+# ---------------- INFO 级观察（非冲突，供 L3 注意）----------------
+info_observations:
+  - id: INFO-01
+    severity: INFO
+    title: "前端 API 映射表'关联需求'列 FUNC 编号标注瑕疵"
+    detail: >
+      frontend-detail 专章 B 部分行的'关联需求'列 FUNC 编号与 acceptance-baseline 不完全对应
+      （如 reorderQuestions 标 FUNC-006，acceptance 中拖拽排序属 FUNC-004；deleteQuestion 标 FUNC-005；
+      dashboard 端点标 FUNC-010，实际为 FUNC-013/014）。仅为文档标注瑕疵，不影响 operationId/路径/契约正确性。
+    impact: none
+    action: "L3 以 requirements-traceability-matrix.yml 的权威追溯为准；无需回退修正"
+
+  - id: INFO-02
+    severity: INFO
+    title: "survey.share_token 为唯一持久化补充列"
+    detail: >
+      er-diagram 未显式定义 share_token 列，但 OpenAPI SurveyPublishResponse.share_token 要求持久化返回，
+      data-detail §2.2 已明确标注来源（SEC-004）。属契约驱动的合理补充，非发明字段。
+    impact: none
+    action: "L3 Alembic 初始迁移建表含 share_token（IDX-006 部分唯一索引）"
+
+  - id: INFO-03
+    severity: INFO
+    title: "前端原型 GAP（已记录，非冲突）"
+    detail: >
+      任务原声明的 6 个 survey 原型文件（Login/SurveyList/AICreate/SurveyEditor/AnswerChat/Dashboard.vue）
+      实际不存在，hhspec/prototype/ 现存为医疗问诊系统（PatientQueue/PatientDetail/ConsultationWorkspace）。
+      acceptance-baseline 亦标注'无原型文件'。前端详设已改为契约驱动正向设计并在 frontend-detail §0 声明。
+    impact: "L3 前端需从零构建组件（非复制+适配）；L4 UI 验收无原型基线，按 acceptance UI 约束验收"
+    action: "若后续补充问卷平台专属原型，原型反向覆盖本设计，L3 记录冲突（frontend-detail F.3 已约定）"
+
+# ---------------- 裁定原则引用 ----------------
+arbitration_principles_applied:
+  - "P-1 契约优先：所有冲突以 OpenAPI 契约 + shared-contracts.yml 为裁定基准"
+  - "安全 > 功能 > 架构 > 性能 > 质量（本次无需跨层裁定，均 COMPATIBLE）"
